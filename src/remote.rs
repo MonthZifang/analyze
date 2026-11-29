@@ -1,0 +1,185 @@
+//! Remote GitHub repository analysis via the public REST API.
+//!
+//! Used when `repo` is an `https://github.com/owner/repo` URL. `git clone`/
+//! `ls-remote` may be blocked by the network, so we use `curl` (already
+//! available) with the GitHub REST API, which returns the same data:
+//! repo metadata, contributor leaderboard, per-commit file changes.
+//!
+//! Unauthenticated rate limit: 60 requests/hour. We use ~3 + N commits.
+
+use crate::json::{self, Json};
+use crate::analyzer::GitError;
+use std::process::Command;
+
+type Result<T> = std::result::Result<T, GitError>;
+
+/// Recognise a GitHub repo URL and return (owner, repo).
+pub fn parse_github_url(url: &str) -> Option<(String, String)> {
+    let u = url.trim().trim_end_matches('/');
+    let rest = if let Some(r) = u.strip_prefix("https://github.com/") {
+        r
+    } else if let Some(r) = u.strip_prefix("http://github.com/") {
+        r
+    } else if let Some(r) = u.strip_prefix("git@github.com:") {
+        r
+    } else {
+        return None;
+    };
+    let parts: Vec<&str> = rest.split('/').collect();
+    if parts.len() < 2 || parts[0].is_empty() || parts[1].is_empty() {
+        return None;
+    }
+    let repo = parts[1].strip_suffix(".git").unwrap_or(parts[1]);
+    if repo.is_empty() {
+        return None;
+    }
+    Some((parts[0].to_string(), repo.to_string()))
+}
+
+fn api_get(path: &str) -> Result<Json> {
+    let url = format!("https://api.github.com{}", path);
+    let output = Command::new("curl")
+        .arg("-sS")
+        .arg("-m")
+        .arg("25")
+        .arg("-H")
+        .arg("Accept: application/vnd.github+json")
+        .arg("-H")
+        .arg("User-Agent: git-analyze-mcp")
+        .arg(&url)
+        .output()
+        .map_err(|e| GitError(format!("failed to run curl: {}", e)))?;
+    if !output.status.success() {
+        return Err(GitError(format!(
+            "curl failed: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        )));
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    let value = json::parse(text.trim())
+        .map_err(|e| GitError(format!("invalid GitHub API response: {}", e)))?;
+    if let Some(msg) = value.get("message").and_then(|v| v.as_str()) {
+        if value.get("documentation_url").is_some() {
+            return Err(GitError(format!("GitHub API error: {}", msg)));
+        }
+    }
+    Ok(value)
+}
+
+fn s(v: Option<&Json>) -> String {
+    v.and_then(|x| x.as_str()).unwrap_or("").to_string()
+}
+
+fn n(v: Option<&Json>) -> i64 {
+    v.and_then(|x| x.as_f64()).unwrap_or(0.0) as i64
+}
+
+/// Full analysis of a remote GitHub repository.
+pub fn analyze(url: &str, top_authors: usize, recent: usize, rev: Option<&str>) -> Result<Json> {
+    let (owner, repo) = parse_github_url(url)
+        .ok_or_else(|| GitError(format!("not a GitHub repo URL: {}", url)))?;
+    let base = format!("/repos/{}/{}", owner, repo);
+    let meta = api_get(&base)?;
+    let full_name = s(meta.get("full_name"));
+    let branch = s(meta.get("default_branch"));
+    let head = s(meta.get("pushed_at"));
+    let size_kb = n(meta.get("size"));
+
+    // Total commit count: the contributors endpoint contributions sum equals
+    // the repo commit total (with `an=true` including anonymous authors).
+    let contributors = api_get(&format!("{}/contributors?per_page=100&an=true", base))?;
+    let mut total: i64 = 0;
+    let mut authors: Vec<(String, i64)> = Vec::new();
+    if let Some(arr) = contributors.as_array() {
+        for c in arr {
+            let count = n(c.get("contributions"));
+            total += count;
+            let name = s(c.get("login"));
+            authors.push((if name.is_empty() { "unknown".into() } else { name }, count));
+        }
+    }
+    authors.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+
+    let mut obj = json::object(vec![
+        ("repo", Json::str(url.trim())),
+        ("github", Json::str(full_name.clone())),
+        ("name", Json::str(repo.clone())),
+        ("branch", Json::str(if branch.is_empty() { "HEAD".into() } else { branch.clone() })),
+        ("head", Json::str(head)),
+        ("total_commits", Json::num(total)),
+        ("size_kb", Json::num(size_kb)),
+        ("source", Json::str("github-api")),
+    ]);
+    if let Some(r) = rev {
+        obj = json::insert(obj, "revision", Json::str(r));
+    }
+
+    let leaders: Vec<Json> = authors.into_iter().take(top_authors).enumerate().map(|(i, (name, commits))| {
+        json::object(vec![
+            ("rank", Json::num(i as i64 + 1)),
+            ("name", Json::str(&name)),
+            ("commits", Json::num(commits)),
+        ])
+    }).collect();
+    obj = json::insert(obj, "leaderboard", Json::Arr(leaders));
+
+    // Recent commits list (without file stats).
+    let rev_param = rev.map(|r| format!("&sha={}", r)).unwrap_or_default();
+    let commits_url = format!("{}/commits?per_page={}{}", base, recent.min(100), rev_param);
+    let commits = api_get(&commits_url)?;
+    let mut recent_rows: Vec<Json> = Vec::new();
+    if let Some(arr) = commits.as_array() {
+        for c in arr.iter().take(recent) {
+            let sha = s(c.get("sha"));
+            let commit = c.get("commit").unwrap_or(&Json::Null);
+            let author = commit.get("author").unwrap_or(&Json::Null);
+            let message = s(commit.get("message"));
+            let subject = message.lines().next().unwrap_or("").to_string();
+            let body = message.lines().skip(1).collect::<Vec<_>>().join("\n").trim().to_string();
+            // Fetch per-commit files for "what changed".
+            let detail = api_get(&format!("{}/commits/{}", base, sha));
+            let mut files: Vec<Json> = Vec::new();
+            let mut additions: i64 = 0;
+            let mut deletions: i64 = 0;
+            if let Ok(detail) = detail {
+                if let Some(arr) = detail.get("files").and_then(|v| v.as_array()) {
+                    for f in arr {
+                        let a = n(f.get("additions"));
+                        let d = n(f.get("deletions"));
+                        additions += a;
+                        deletions += d;
+                        let status = s(f.get("status"));
+                        let code = match status.as_str() {
+                            "added" => "A", "removed" => "D", "renamed" => "R",
+                            "copied" => "C", "modified" => "M", "changed" => "T",
+                            _ => "M",
+                        };
+                        files.push(json::object(vec![
+                            ("path", Json::str(&s(f.get("filename")))),
+                            ("status", Json::str(code)),
+                            ("status_label", Json::str(&status)),
+                            ("additions", Json::num(a)),
+                            ("deletions", Json::num(d)),
+                        ]));
+                    }
+                }
+            }
+            recent_rows.push(json::object(vec![
+                ("hash", Json::str(&sha)),
+                ("short_hash", Json::str(sha.chars().take(10).collect::<String>())),
+                ("author", Json::str(&s(author.get("name")))),
+                ("email", Json::str(&s(author.get("email")))),
+                ("date", Json::str(&s(author.get("date")))),
+                ("subject", Json::str(&subject)),
+                ("message", Json::str(&body)),
+                ("files_changed", Json::num(files.len() as i64)),
+                ("insertions", Json::num(additions)),
+                ("deletions", Json::num(deletions)),
+                ("files", Json::Arr(files)),
+                ("url", Json::str(&s(c.get("html_url")))),
+            ]));
+        }
+    }
+    obj = json::insert(obj, "recent_commits", Json::Arr(recent_rows));
+    Ok(obj)
+}

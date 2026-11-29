@@ -1,0 +1,19 @@
+[package]
+name = "git-analyze-mcp"
+version = "1.0.0"
+edition = "2021"
+description = "Git repository analyzer exposed as MCP tools (stdio + HTTP), zero dependencies"
+
+[[bin]]
+name = "git-analyze-mcp"
+path = "src/main.rs"
+
+[lib]
+name = "git_analyze_mcp"
+path = "src/lib.rs"
+
+[dependencies]
+
+[profile.release]
+opt-level = 2
+strip = true

@@ -1,0 +1,150 @@
+//! Integration tests for git-analyze-mcp.
+//!
+//! Run: cargo test
+
+use git_analyze_mcp::{analyzer, json, mcp};
+
+const REPO: &str = "/root/test/monthzifang";
+
+fn has_repo() -> bool {
+    std::path::Path::new(REPO).join(".git").exists()
+}
+
+#[test]
+fn json_roundtrip() {
+    let v = json::parse(r#"{"a":1,"b":[true,false,null,"x"],"c":{"d":2.5}}"#).unwrap();
+    let s = json::to_string(&v);
+    let v2 = json::parse(&s).unwrap();
+    assert_eq!(v, v2);
+}
+
+#[test]
+fn mcp_initialize_and_tools() {
+    let init = json::parse(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}"#).unwrap();
+    let resp = mcp::handle(&init).unwrap();
+    assert_eq!(resp.get("result").unwrap().get("protocolVersion").unwrap().as_str(), Some("2025-06-18"));
+
+    let list = json::parse(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#).unwrap();
+    let resp = mcp::handle(&list).unwrap();
+    let tools = resp.get("result").unwrap().get("tools").unwrap().as_array().unwrap();
+    let names: Vec<&str> = tools.iter().map(|t| t.get("name").unwrap().as_str().unwrap()).collect();
+    assert!(names.contains(&"analyze"));
+    assert!(names.contains(&"leaderboard"));
+    assert!(names.contains(&"commit_detail"));
+    for t in tools {
+        assert_eq!(t.get("inputSchema").unwrap().get("type").unwrap().as_str(), Some("object"));
+    }
+}
+
+#[test]
+fn mcp_unsupported_version() {
+    let msg = json::parse(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"1999-01-01"}}}"#).unwrap();
+    let resp = mcp::handle(&msg).unwrap();
+    assert_eq!(resp.get("error").unwrap().get("code").unwrap().as_f64(), Some(-32022.0));
+}
+
+#[test]
+fn mcp_notification_no_response() {
+    let msg = json::parse(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#).unwrap();
+    assert!(mcp::handle(&msg).is_none());
+}
+
+#[test]
+fn mcp_tool_validation() {
+    let msg = json::parse(r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"commit_detail","arguments":{}}}"#).unwrap();
+    let resp = mcp::handle(&msg).unwrap();
+    let result = resp.get("result").unwrap();
+    assert_eq!(result.get("isError").unwrap().as_bool(), Some(true));
+}
+
+#[test]
+fn analyze_sample_repo() {
+    if !has_repo() { return; }
+    let result = analyzer::analyze(Some(REPO), 10, 5, None, None, None).unwrap();
+    assert_eq!(result.get("total_commits").unwrap().as_f64(), Some(23.0));
+    let leaders = result.get("leaderboard").unwrap().as_array().unwrap();
+    assert!(!leaders.is_empty());
+    let commits = result.get("recent_commits").unwrap().as_array().unwrap();
+    assert_eq!(commits.len(), 5);
+    let first = &commits[0];
+    assert!(first.get("files").unwrap().as_array().unwrap().len() > 0);
+    assert_eq!(first.get("short_hash").unwrap().as_str().unwrap().len(), 10);
+}
+
+#[test]
+fn leaderboard_counts_match_repo() {
+    if !has_repo() { return; }
+    let lb = analyzer::leaderboard(Some(REPO), 20, false, None, None, None).unwrap();
+    let total: i64 = lb.get("leaders").unwrap().as_array().unwrap()
+        .iter().map(|e| e.get("commits").unwrap().as_f64().unwrap() as i64).sum();
+    assert_eq!(total, 23);
+}
+
+#[test]
+fn commit_detail_has_files() {
+    if !has_repo() { return; }
+    let commits = analyzer::recent_commits(Some(REPO), 1, 0, None, None, None, None, None, false).unwrap();
+    let hash = commits.get("commits").unwrap().as_array().unwrap()[0]
+        .get("hash").unwrap().as_str().unwrap().to_string();
+    let detail = analyzer::commit_detail(&hash, Some(REPO)).unwrap();
+    assert_eq!(detail.get("hash").unwrap().as_str(), Some(hash.as_str()));
+    assert!(detail.get("files").unwrap().as_array().unwrap().len() > 0);
+    assert_eq!(detail.get("is_merge").unwrap().as_bool(), Some(false));
+}
+
+#[test]
+fn invalid_repo_errors() {
+    assert!(analyzer::repo_info(Some("/definitely/not/a/repo")).is_err());
+}
+
+#[test]
+fn markdown_report_contains_sections() {
+    if !has_repo() { return; }
+    let result = analyzer::analyze(Some(REPO), 10, 2, None, None, None).unwrap();
+    let md = git_analyze_mcp::report::markdown(&result);
+    assert!(md.contains("Git 仓库分析报告"));
+    assert!(md.contains("## 提交榜"));
+    assert!(md.contains("## 每次提交更新了什么"));
+    assert!(md.contains("MonthZifang"));
+    assert!(md.contains("README.md"));
+}
+
+#[test]
+fn github_url_parser() {
+    use git_analyze_mcp::remote::parse_github_url;
+    assert_eq!(parse_github_url("https://github.com/MonthZifang/Quelmara"),
+        Some(("MonthZifang".into(), "Quelmara".into())));
+    assert_eq!(parse_github_url("https://github.com/MonthZifang/Quelmara.git/"),
+        Some(("MonthZifang".into(), "Quelmara".into())));
+    assert_eq!(parse_github_url("git@github.com:MonthZifang/Quelmara.git"),
+        Some(("MonthZifang".into(), "Quelmara".into())));
+    assert!(parse_github_url("/root/test/monthzifang").is_none());
+}
+
+#[test]
+fn remote_github_analyze() {
+    let result = match git_analyze_mcp::remote::analyze(
+        "https://github.com/MonthZifang/Quelmara", 5, 2, None,
+    ) {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("skipping remote test (network/API unavailable): {}", e);
+            return;
+        }
+    };
+    assert_eq!(result.get("source").unwrap().as_str(), Some("github-api"));
+    assert_eq!(result.get("total_commits").unwrap().as_f64(), Some(656.0));
+    let leaders = result.get("leaderboard").unwrap().as_array().unwrap();
+    assert_eq!(leaders[0].get("name").unwrap().as_str(), Some("MonthZifang"));
+    let commits = result.get("recent_commits").unwrap().as_array().unwrap();
+    assert_eq!(commits.len(), 2);
+    assert!(commits[0].get("files").unwrap().as_array().unwrap().len() > 0);
+}
+
+#[test]
+fn url_decode_and_query() {
+    assert_eq!(git_analyze_mcp::report::url_decode("a+b%20c"), "a b c");
+    let pairs = git_analyze_mcp::report::query_pairs("repo=/tmp/a%20b&recent=5");
+    assert_eq!(pairs[0], ("repo".into(), "/tmp/a b".into()));
+    assert_eq!(pairs[1], ("recent".into(), "5".into()));
+}

@@ -24,6 +24,7 @@ fn print_help() {
     println!("  git-analyze-mcp --analyze [--repo DIR]   Print a full repo analysis as JSON");
     println!("  git-analyze-mcp --leaderboard [--repo DIR] [--limit N]");
     println!("  git-analyze-mcp --commits [--repo DIR] [--limit N]");
+    println!("  git-analyze-mcp --site                          Generate static GitHub Pages site");
     println!("  git-analyze-mcp --help");
 }
 
@@ -35,6 +36,7 @@ fn main() {
     let mut repo: Option<String> = None;
     let mut one_shot: Option<&str> = None;
     let mut limit: usize = 20;
+    let mut gen_site = false;
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
@@ -52,6 +54,7 @@ fn main() {
             "--analyze" => { one_shot = Some("analyze"); i += 1; }
             "--leaderboard" => { one_shot = Some("leaderboard"); i += 1; }
             "--commits" => { one_shot = Some("commits"); i += 1; }
+            "--site" => { gen_site = true; i += 1; }
             "--help" | "-h" => { print_help(); return; }
             other => {
                 eprintln!("unknown argument: {}", other);
@@ -63,6 +66,17 @@ fn main() {
 
     if http {
         mcp::run_http(&host, port);
+        return;
+    }
+
+    if gen_site {
+        for (path, content) in git_analyze_mcp::site::files() {
+            if let Err(e) = std::fs::write(path, content) {
+                eprintln!("failed to write {}: {}", path, e);
+                std::process::exit(1);
+            }
+            println!("wrote {}", path);
+        }
         return;
     }
 

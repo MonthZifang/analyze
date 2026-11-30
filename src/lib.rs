@@ -8,6 +8,7 @@ pub mod json;
 pub mod mcp;
 pub mod remote;
 pub mod report;
+pub mod site;
 
 pub use analyzer::GitError;
 

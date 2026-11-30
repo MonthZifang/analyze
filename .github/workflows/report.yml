@@ -1,4 +1,4 @@
-name: Refresh report image
+name: Refresh report images
 
 on:
   schedule:
@@ -16,17 +16,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: Generate report SVG
+      - name: Generate all report SVGs
         run: |
-          cargo run --quiet -- --svg --repo https://github.com/MonthZifang/Quelmara --limit 5 > site/assets/analysis.svg
-          test -s site/assets/analysis.svg
+          for v in overview dashboard leaderboard contributors commits files activity; do
+            cargo run --quiet -- --svg --repo https://github.com/MonthZifang/Quelmara --limit 10 --view "$v" > "site/assets/$v.svg"
+            test -s "site/assets/$v.svg" || exit 1
+            echo "$v: $(wc -c < site/assets/$v.svg) bytes"
+          done
       - name: Commit if changed
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add site/assets/analysis.svg
+          git add site/assets/*.svg
           if ! git diff --cached --quiet; then
-            git commit -m "chore: refresh report SVG (scheduled)"
+            git commit -m "chore: refresh report SVGs (scheduled)"
             git push
           else
             echo "no changes"

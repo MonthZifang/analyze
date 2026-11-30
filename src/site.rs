@@ -40,6 +40,11 @@ pub const INDEX_HTML: &str = r##"<!DOCTYPE html>
   .add { color:var(--green); } .del { color:var(--red); }
   .err { color:var(--red); }
   a { color:var(--accent); }
+  .tabs { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0 2px; }
+  .tab { padding:6px 12px; border:1px solid var(--border); border-radius:16px; background:var(--bg); color:var(--muted); font-size:12px; cursor:pointer; }
+  .tab.active { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .svgbox { background:#fff; border-radius:8px; padding:10px; overflow:auto; margin-top:12px; }
+  .svgbox img { max-width:100%; display:block; }
 </style>
 </head>
 <body>
@@ -68,12 +73,51 @@ pub const INDEX_HTML: &str = r##"<!DOCTYPE html>
     <div id="tokenRow" style="display:none;margin-top:10px">
       <input id="token" type="text" placeholder="ghp_... （仅存在本浏览器 sessionStorage）">
     </div>
+    <div class="tabs" id="tabs"></div>
+    <div class="hint">切换样式可生成不同风格的报告图片（SVG），可在 GitHub Markdown 里用 <code>![](图片地址)</code> 内联显示。</div>
   </div>
   <div id="out"></div>
+  <div class="box" id="svgPanel" style="display:none">
+    <h2 style="margin-top:0;font-size:15px">报告图片（SVG）</h2>
+    <div class="svgbox" id="svgPreview"></div>
+    <div class="hint">
+      <a href="#" id="svgDownload">下载 SVG</a> ·
+      <a href="#" id="svgCopy">复制 Markdown 图片链接</a>
+    </div>
+  </div>
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
 const out = $('out');
+const VIEWS = [
+  ['overview','总览'], ['dashboard','数据看板'], ['leaderboard','提交榜'],
+  ['contributors','贡献者'], ['commits','提交列表'], ['files','文件统计'], ['activity','活跃度']
+];
+let currentView = 'overview';
+const BASE = location.origin + location.pathname.replace(/index\.html?$/, '');
+
+function renderTabs() {
+  $('tabs').innerHTML = VIEWS.map(([v, label]) =>
+    '<button class="tab' + (v === currentView ? ' active' : '') + '" data-view="' + v + '">' + label + '</button>'
+  ).join('');
+  $('tabs').querySelectorAll('.tab').forEach(b => {
+    b.addEventListener('click', () => { currentView = b.dataset.view; renderTabs(); showSvg(); });
+  });
+}
+function svgUrl() { return BASE + 'assets/' + currentView + '.svg'; }
+function showSvg() {
+  $('svgPanel').style.display = 'block';
+  $('svgPreview').innerHTML = '<img src="' + svgUrl() + '" alt="' + currentView + '">';
+}
+$('svgDownload').addEventListener('click', (e) => { e.preventDefault(); window.open(svgUrl(), '_blank'); });
+$('svgCopy').addEventListener('click', async (e) => {
+  e.preventDefault();
+  const md = '![' + currentView + '](' + svgUrl() + ')';
+  try { await navigator.clipboard.writeText(md); alert('已复制 Markdown 图片链接'); }
+  catch (err) { prompt('复制：', md); }
+});
+renderTabs();
+
 let sessionToken = sessionStorage.getItem('gha_token') || '';
 if (sessionToken) $('token').value = sessionToken;
 

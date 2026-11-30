@@ -9,6 +9,7 @@
 
 use crate::json::{self, Json};
 use crate::analyzer::GitError;
+use std::collections::BTreeMap;
 use std::process::Command;
 
 type Result<T> = std::result::Result<T, GitError>;
@@ -206,6 +207,94 @@ pub fn analyze(url: &str, top_authors: usize, recent: usize, rev: Option<&str>) 
             ]));
         }
     }
-    obj = json::insert(obj, "recent_commits", Json::Arr(recent_rows));
+    obj = json::insert(obj, "recent_commits", Json::Arr(recent_rows.clone()));
+
+    // ---- Enriched data for the multi-view report ----
+    // Contributors with avatars, profile URLs and percentages.
+    let contrib_rows: Vec<Json> = if let Some(arr) = contributors.as_array() {
+        arr.iter().take(20).map(|c| {
+            let cnt = n(c.get("contributions"));
+            json::object(vec![
+                ("login", Json::str(&s(c.get("login")))),
+                ("avatar_url", Json::str(&s(c.get("avatar_url")))),
+                ("profile", Json::str(&s(c.get("html_url")))),
+                ("contributions", Json::num(cnt)),
+                ("percent", Json::num(if total > 0 {
+                    (cnt as f64 / total as f64 * 1000.0).round() / 10.0
+                } else { 0.0 })),
+            ])
+        }).collect()
+    } else { Vec::new() };
+    obj = json::insert(obj, "contributors", Json::Arr(contrib_rows));
+
+    // Aggregate file stats + commit types + monthly activity from the recent
+    // commits we already fetched (one extra API call per commit is avoided).
+    let mut file_agg: BTreeMap<String, (i64, i64, i64)> = BTreeMap::new(); // path -> (changes, add, del)
+    let mut type_agg: BTreeMap<String, i64> = BTreeMap::new();
+    let mut month_agg: BTreeMap<String, i64> = BTreeMap::new();
+    let mut total_add: i64 = 0;
+    let mut total_del: i64 = 0;
+    for c in &recent_rows {
+        let subj = s(c.get("subject")).to_lowercase();
+        let kind = if subj.starts_with("merge") { "merge" }
+            else if subj.starts_with("feat") || subj.contains("feat:") { "feat" }
+            else if subj.starts_with("fix") || subj.contains("fix:") { "fix" }
+            else if subj.starts_with("docs") || subj.contains("docs:") { "docs" }
+            else if subj.starts_with("perf") || subj.contains("perf:") { "perf" }
+            else if subj.starts_with("refactor") { "refactor" }
+            else if subj.starts_with("test") { "test" }
+            else { "other" };
+        *type_agg.entry(kind.to_string()).or_insert(0) += 1;
+
+        let date = s(c.get("date"));
+        if date.len() >= 7 {
+            *month_agg.entry(date[..7].to_string()).or_insert(0) += 1;
+        }
+        total_add += n(c.get("insertions"));
+        total_del += n(c.get("deletions"));
+        if let Some(files) = c.get("files").and_then(|v| v.as_array()) {
+            for f in files {
+                let path = s(f.get("path"));
+                let e = file_agg.entry(path).or_insert((0, 0, 0));
+                e.0 += 1;
+                e.1 += n(f.get("additions"));
+                e.2 += n(f.get("deletions"));
+            }
+        }
+    }
+    let mut files_vec: Vec<(&String, &(i64, i64, i64))> = file_agg.iter().collect();
+    files_vec.sort_by(|a, b| b.1.0.cmp(&a.1.0).then_with(|| a.0.cmp(b.0)));
+    let file_rows: Vec<Json> = files_vec.into_iter().take(12).map(|(path, (changes, add, del))| {
+        json::object(vec![
+            ("path", Json::str(path)),
+            ("changes", Json::num(*changes)),
+            ("additions", Json::num(*add)),
+            ("deletions", Json::num(*del)),
+        ])
+    }).collect();
+    obj = json::insert(obj, "top_files", Json::Arr(file_rows));
+    obj = json::insert(obj, "total_insertions", Json::num(total_add));
+    obj = json::insert(obj, "total_deletions", Json::num(total_del));
+
+    let type_rows: Vec<Json> = {
+        let mut v: Vec<(&String, &i64)> = type_agg.iter().collect();
+        v.sort_by(|a, b| b.1.cmp(a.1));
+        v.into_iter().map(|(k, cnt)| json::object(vec![
+            ("type", Json::str(k)),
+            ("count", Json::num(*cnt)),
+        ])).collect()
+    };
+    obj = json::insert(obj, "commit_types", Json::Arr(type_rows));
+
+    let activity_rows: Vec<Json> = {
+        let mut v: Vec<(&String, &i64)> = month_agg.iter().collect();
+        v.sort_by(|a, b| a.0.cmp(b.0));
+        v.into_iter().map(|(m, cnt)| json::object(vec![
+            ("month", Json::str(m)),
+            ("commits", Json::num(*cnt)),
+        ])).collect()
+    };
+    obj = json::insert(obj, "monthly_activity", Json::Arr(activity_rows));
+
     Ok(obj)
 }

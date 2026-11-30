@@ -438,7 +438,8 @@ fn serve_client(mut stream: TcpStream) {
         match result {
             Ok(value) => {
                 let body = if is_svg {
-                    crate::svg::render(&value).into_bytes()
+                    let view = get("view").unwrap_or("overview");
+                    crate::svg::render_view(&value, view).into_bytes()
                 } else if is_report {
                     report::markdown(&value).into_bytes()
                 } else {

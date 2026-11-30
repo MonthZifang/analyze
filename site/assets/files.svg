@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="588" viewBox="0 0 960 588">
+<defs><style>
+  .bg { fill: #0d1117; }
+  .panel { fill: #161b22; stroke: #30363d; stroke-width: 1; }
+  .panel2 { fill: #1c2128; }
+  .bar { fill: #161b22; }
+  .h1 { fill: #e6edf3; font: bold 22px -apple-system, "Segoe UI", "Noto Sans SC", sans-serif; }
+  .h2 { fill: #58a6ff; font: bold 15px -apple-system, "Segoe UI", "Noto Sans SC", sans-serif; }
+  .body { fill: #e6edf3; font: 13px -apple-system, "Segoe UI", "Noto Sans SC", sans-serif; }
+  .meta { fill: #8b949e; font: 11px -apple-system, "Segoe UI", "Noto Sans SC", sans-serif; }
+  .rank { fill: #3fb950; font: bold 13px -apple-system, sans-serif; }
+  .num { fill: #e6edf3; font: 12px -apple-system, sans-serif; }
+  .hash { fill: #58a6ff; font: bold 12px monospace; }
+  .subject { fill: #e6edf3; font: bold 13px -apple-system, "Noto Sans SC", sans-serif; }
+  .file { fill: #c9d1d9; font: 12px monospace; }
+  .status { fill: #8b949e; font: 11px -apple-system, sans-serif; }
+  .add { fill: #3fb950; } .del { fill: #f85149; }
+  .blue { fill: #58a6ff; } .purple { fill: #bc8cff; } .yellow { fill: #e3b341; }
+  .big { fill: #e6edf3; font: bold 30px -apple-system, "Segoe UI", sans-serif; }
+  .biglabel { fill: #8b949e; font: 11px -apple-system, "Noto Sans SC", sans-serif; }
+  .rank1 { fill: #e3b341; } .rank2 { fill: #c9d1d9; } .rank3 { fill: #d29922; }
+</style></defs>
+<rect width="960" height="588" class="bg"/>
+<rect width="960" height="96" class="bar"/>
+<text x="40" y="40" class="h1">MonthZifang/Quelmara <tspan class="meta" font-size="12">/ 文件统计 Files</tspan></text>
+<text x="40" y="68" class="meta">提交总数 665 · 分支 master · 更新 2026-11-30 · git-analyze-mcp</text>
+<text x="40" y="118" class="h2">热门修改文件 (Top Files) · 按变更次数</text><text x="48" y="162" class="file">VERSION</text><rect x="420" y="150" width="0" height="14" rx="3" class="add" opacity="0.85"/><text x="790" y="162" class="meta" text-anchor="end">5 次改动</text><text x="850" y="162" class="add" text-anchor="end">+5</text><text x="910" y="162" class="del" text-anchor="end">-5</text><text x="48" y="200" class="file">tools/stage0/qlm_cli.py</text><rect x="420" y="188" width="0" height="14" rx="3" class="add" opacity="0.85"/><text x="790" y="200" class="meta" text-anchor="end">5 次改动</text><text x="850" y="200" class="add" text-anchor="end">+5</text><text x="910" y="200" class="del" text-anchor="end">-5</text><text x="48" y="238" class="file">bootstrap/qlmc/qlmc.qma</text><rect x="420" y="226" width="7" height="14" rx="3" class="add" opacity="0.85"/><text x="790" y="238" class="meta" text-anchor="end">3 次改动</text><text x="850" y="238" class="add" text-anchor="end">+157</text><text x="910" y="238" class="del" text-anchor="end">-147</text><text x="48" y="276" class="file">README.md</text><rect x="420" y="264" width="5" height="14" rx="3" class="add" opacity="0.85"/><text x="790" y="276" class="meta" text-anchor="end">2 次改动</text><text x="850" y="276" class="add" text-anchor="end">+113</text><text x="910" y="276" class="del" text-anchor="end">-56</text><text x="48" y="314" class="file">docs/06-status.md</text><rect x="420" y="302" width="2" height="14" rx="3" class="add" opacity="0.85"/><text x="790" y="314" class="meta" text-anchor="end">2 次改动</text><text x="850" y="314" class="add" text-anchor="end">+44</text><text x="910" y="314" class="del" text-anchor="end">-0</text><text x="48" y="352" class="file">docs/versions/v4.152/CHANGELOG.md</text><rect x="420" y="340" width="5" height="14" rx="3" class="add" opacity="0.85"/><text x="790" y="352" class="meta" text-anchor="end">2 次改动</text><text x="850" y="352" class="add" text-anchor="end">+107</text><text x="910" y="352" class="del" text-anchor="end">-0</text><text x="48" y="390" class="file">docs/versions/v4.153/CHANGELOG.md</text><rect x="420" y="378" width="3" height="14" rx="3" class="add" opacity="0.85"/><text x="790" y="390" class="meta" text-anchor="end">2 次改动</text><text x="850" y="390" class="add" text-anchor="end">+66</text><text x="910" y="390" class="del" text-anchor="end">-66</text><text x="48" y="428" class="file">docs/05-toolchain.md</text><rect x="420" y="416" width="2" height="14" rx="3" class="add" opacity="0.85"/><text x="790" y="428" class="meta" text-anchor="end">1 次改动</text><text x="850" y="428" class="add" text-anchor="end">+50</text><text x="910" y="428" class="del" text-anchor="end">-11</text><text x="48" y="466" class="file">docs/08-handoff.md</text><rect x="420" y="454" width="1" height="14" rx="3" class="add" opacity="0.85"/><text x="790" y="466" class="meta" text-anchor="end">1 次改动</text><text x="850" y="466" class="add" text-anchor="end">+37</text><text x="910" y="466" class="del" text-anchor="end">-15</text><text x="48" y="504" class="file">docs/versions/v4.150/CHANGELOG.md</text><rect x="420" y="492" width="2" height="14" rx="3" class="add" opacity="0.85"/><text x="790" y="504" class="meta" text-anchor="end">1 次改动</text><text x="850" y="504" class="add" text-anchor="end">+42</text><text x="910" y="504" class="del" text-anchor="end">-0</text><text x="48" y="542" class="file">docs/versions/v4.151/CHANGELOG.md</text><rect x="420" y="530" width="3" height="14" rx="3" class="add" opacity="0.85"/><text x="790" y="542" class="meta" text-anchor="end">1 次改动</text><text x="850" y="542" class="add" text-anchor="end">+69</text><text x="910" y="542" class="del" text-anchor="end">-0</text>
+</svg>
+

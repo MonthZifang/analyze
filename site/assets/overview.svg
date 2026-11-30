@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="862" viewBox="0 0 960 862">
+<defs><style>
+  .bg { fill: #0d1117; }
+  .panel { fill: #161b22; stroke: #30363d; stroke-width: 1; }
+  .panel2 { fill: #1c2128; }
+  .bar { fill: #161b22; }
+  .h1 { fill: #e6edf3; font: bold 22px -apple-system, "Segoe UI", "Noto Sans SC", sans-serif; }
+  .h2 { fill: #58a6ff; font: bold 15px -apple-system, "Segoe UI", "Noto Sans SC", sans-serif; }
+  .body { fill: #e6edf3; font: 13px -apple-system, "Segoe UI", "Noto Sans SC", sans-serif; }
+  .meta { fill: #8b949e; font: 11px -apple-system, "Segoe UI", "Noto Sans SC", sans-serif; }
+  .rank { fill: #3fb950; font: bold 13px -apple-system, sans-serif; }
+  .num { fill: #e6edf3; font: 12px -apple-system, sans-serif; }
+  .hash { fill: #58a6ff; font: bold 12px monospace; }
+  .subject { fill: #e6edf3; font: bold 13px -apple-system, "Noto Sans SC", sans-serif; }
+  .file { fill: #c9d1d9; font: 12px monospace; }
+  .status { fill: #8b949e; font: 11px -apple-system, sans-serif; }
+  .add { fill: #3fb950; } .del { fill: #f85149; }
+  .blue { fill: #58a6ff; } .purple { fill: #bc8cff; } .yellow { fill: #e3b341; }
+  .big { fill: #e6edf3; font: bold 30px -apple-system, "Segoe UI", sans-serif; }
+  .biglabel { fill: #8b949e; font: 11px -apple-system, "Noto Sans SC", sans-serif; }
+  .rank1 { fill: #e3b341; } .rank2 { fill: #c9d1d9; } .rank3 { fill: #d29922; }
+</style></defs>
+<rect width="960" height="862" class="bg"/>
+<rect width="960" height="96" class="bar"/>
+<text x="40" y="40" class="h1">MonthZifang/Quelmara <tspan class="meta" font-size="12">/ 总览 Overview</tspan></text>
+<text x="40" y="68" class="meta">提交总数 665 · 分支 master · 更新 2026-11-30 · git-analyze-mcp</text>
+<text x="40" y="118" class="h2">提交榜 (Leaderboard)</text><rect x="40" y="128" width="880" height="56" rx="8" class="panel"/><text x="56" y="156" class="rank">#1</text><text x="110" y="156" class="body">MonthZifang</text><text x="904" y="156" class="num" text-anchor="end">665 commits</text><text x="40" y="216" class="h2">每次提交更新了什么 (Recent changes)</text><rect x="40" y="236" width="880" height="90" rx="8" class="panel"/><text x="56" y="258" class="hash">d24e3571f2</text><text x="150" y="258" class="subject">Update README.md</text><text x="904" y="258" class="meta" text-anchor="end">MonthZifang · <tspan class="add">+2</tspan> / <tspan class="del">-0</tspan></text><text x="60" y="282" class="file">README.md</text><text x="600" y="282" class="status">modified</text><text x="760" y="282" class="num" text-anchor="end">+2</text><text x="840" y="282" class="num" text-anchor="end">-0</text><rect x="40" y="338" width="880" height="90" rx="8" class="panel"/><text x="56" y="360" class="hash">ba90593a13</text><text x="150" y="360" class="subject">docs(v4.152): 记录 v4.153 LOADD 去重的回退与根因（CI 抓到，本机永远测不出）</text><text x="904" y="360" class="meta" text-anchor="end">MonthZifang · <tspan class="add">+54</tspan> / <tspan class="del">-0</tspan></text><text x="60" y="384" class="file">docs/versions/v4.152/CHANGELOG.md</text><text x="600" y="384" class="status">modified</text><text x="760" y="384" class="num" text-anchor="end">+54</text><text x="840" y="384" class="num" text-anchor="end">-0</text><rect x="40" y="440" width="880" height="90" rx="8" class="panel"/><text x="56" y="462" class="hash">8cadcfe610</text><text x="150" y="462" class="subject">Revert &quot;perf(v4.153): 新增冗余 LOADD 去重 pass（只改 a 槽，规避 v4.148/v…</text><text x="904" y="462" class="meta" text-anchor="end">MonthZifang · <tspan class="add">+0</tspan> / <tspan class="del">-145</tspan></text><text x="60" y="486" class="file">bootstrap/qlmc/qlmc.qma</text><text x="600" y="486" class="status">modified</text><text x="760" y="486" class="num" text-anchor="end">+0</text><text x="840" y="486" class="num" text-anchor="end">-145</text><rect x="40" y="542" width="880" height="130" rx="8" class="panel"/><text x="56" y="564" class="hash">77d0387548</text><text x="150" y="564" class="subject">Revert &quot;docs(v4.153): CHANGELOG（含只改 a 槽的等价性论证）；VERSION 4.15…</text><text x="904" y="564" class="meta" text-anchor="end">MonthZifang · <tspan class="add">+2</tspan> / <tspan class="del">-68</tspan></text><text x="60" y="588" class="file">VERSION</text><text x="600" y="588" class="status">modified</text><text x="760" y="588" class="num" text-anchor="end">+1</text><text x="840" y="588" class="num" text-anchor="end">-1</text><text x="60" y="608" class="file">docs/versions/v4.153/CHANGELOG.md</text><text x="600" y="608" class="status">removed</text><text x="760" y="608" class="num" text-anchor="end">+0</text><text x="840" y="608" class="num" text-anchor="end">-66</text><text x="60" y="628" class="file">tools/stage0/qlm_cli.py</text><text x="600" y="628" class="status">modified</text><text x="760" y="628" class="num" text-anchor="end">+1</text><text x="840" y="628" class="num" text-anchor="end">-1</text><rect x="40" y="684" width="880" height="130" rx="8" class="panel"/><text x="56" y="706" class="hash">2b2e079440</text><text x="150" y="706" class="subject">docs(v4.153): CHANGELOG（含只改 a 槽的等价性论证）；VERSION 4.153.0</text><text x="904" y="706" class="meta" text-anchor="end">MonthZifang · <tspan class="add">+68</tspan> / <tspan class="del">-2</tspan></text><text x="60" y="730" class="file">VERSION</text><text x="600" y="730" class="status">modified</text><text x="760" y="730" class="num" text-anchor="end">+1</text><text x="840" y="730" class="num" text-anchor="end">-1</text><text x="60" y="750" class="file">docs/versions/v4.153/CHANGELOG.md</text><text x="600" y="750" class="status">added</text><text x="760" y="750" class="num" text-anchor="end">+66</text><text x="840" y="750" class="num" text-anchor="end">-0</text><text x="60" y="770" class="file">tools/stage0/qlm_cli.py</text><text x="600" y="770" class="status">modified</text><text x="760" y="770" class="num" text-anchor="end">+1</text><text x="840" y="770" class="num" text-anchor="end">-1</text>
+</svg>
+

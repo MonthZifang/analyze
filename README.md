@@ -1,9 +1,39 @@
 # git-analyze-mcp
 
-![Quelmara 仓库分析报告](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/analysis.svg)
+## 📊 报告图片（7 种样式，自动定时刷新）
 
-> 上图为自动生成并定时刷新的仓库分析报告（SVG），在 GitHub Markdown 中直接内联渲染。
-> 由 `.github/workflows/report.yml` 每 6 小时更新一次。
+> 以下 SVG 图片均由 Rust 生成，可直接在 GitHub Markdown 中用 `![](...)` 内联渲染。
+> `.github/workflows/report.yml` 每 6 小时自动刷新。
+
+**数据看板 Dashboard** — 提交数/贡献者/增删行/仓库体积 + 提交类型分布：
+
+![数据看板](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/dashboard.svg)
+
+**提交榜 Leaderboard** — 作者提交数排名（带奖牌与条形图）：
+
+![提交榜](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/leaderboard.svg)
+
+**贡献者列表 Contributors** — 用户列表与贡献占比：
+
+![贡献者列表](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/contributors.svg)
+
+**提交记录 Commits** — 最近提交列表（标题/作者/增删行/文件数）：
+
+![提交记录](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/commits.svg)
+
+**文件统计 Files** — 改动最多的文件与增删行：
+
+![文件统计](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/files.svg)
+
+**活跃度 Activity** — 按月提交柱状图：
+
+![活跃度](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/activity.svg)
+
+**总览 Overview** — 提交榜 + 每次提交改了什么：
+
+![总览](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/overview.svg)
+
+在线交互版（可切换样式）：https://monthzifang.github.io/analyze/
 
 一个用 **纯 Rust**（零第三方依赖）编写的 Git 仓库分析工具，通过 MCP（Model Context Protocol）对外暴露工具。 calling 这个链接 / 调用工具即可分析本地仓库或 GitHub 在线仓库（如 `https://github.com/MonthZifang/Quelmara`）的：
 
@@ -62,7 +92,27 @@ http://192.168.0.120:8765/report?repo=/root/Quelmara/Quelmara&recent=5
 http://192.168.0.120:8765/report?repo=https://github.com/MonthZifang/Quelmara&recent=5
 ```
 
-GitHub URL（`https://github.com/owner/repo`、`git@github.com:owner/repo.git`）会自动走 GitHub REST API 分析（无需 clone；注意未认证 API 限 60 次/小时，每次分析约需 3+N 次请求，N 为 `recent` 条数）。本地路径则走 `git log`。
+GitHub URL（`https://github.com/owner/repo`、`git@github.com:owner/repo.git`）会自动走 GitHub REST API 分析（无需 clone；服务端会自动使用已登录的 `gh` token，5000 次/小时）。本地路径则走 `git log`。
+
+### SVG 图片样式
+
+`/svg` 端点和 `--svg` 命令支持 7 种样式，通过 `view` 参数切换：
+
+| view | 说明 |
+| --- | --- |
+| `overview` | 总览：提交榜 + 最近提交的文件变更 |
+| `dashboard` | 数据看板：KPI 卡片（提交/贡献者/增删行/体积）+ 提交类型分布 |
+| `leaderboard` | 提交榜：作者排名 + 条形图 |
+| `contributors` | 贡献者列表：用户名与贡献占比 |
+| `commits` | 提交记录：最近提交列表 |
+| `files` | 文件统计：改动最多的文件 |
+| `activity` | 活跃度：按月提交柱状图 |
+
+示例：
+```
+http://192.168.0.120:8765/svg?repo=https://github.com/MonthZifang/Quelmara&view=dashboard&recent=10
+git-analyze-mcp --svg --repo https://github.com/MonthZifang/Quelmara --view activity --recent 10
+```
 
 **MCP 协议端点：**
 

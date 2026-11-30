@@ -237,12 +237,16 @@ fn contributors(a: &Json) -> String {
         let x = 40 + col * (cw + 10);
         let y = 138 + row * 62;
         body.push_str(&format!(r#"<rect x="{}" y="{}" width="{}" height="54" rx="8" class="panel"/>"#, x, y, cw));
-        // Colored circle with initial; avatar URLs are stripped by GitHub's
-        // SVG sanitizer in Markdown, so a local glyph is more reliable.
+        // Real embedded avatar (base64 data URL); initial glyph only as fallback.
         let login = s(u.get("login"));
-        let initial = login.chars().next().unwrap_or('?').to_uppercase().to_string();
-        body.push_str(&format!(r#"<circle cx="{}" cy="{}" r="19" class="panel2"/>"#, x + 29, y + 27));
-        body.push_str(&format!(r#"<text x="{}" y="{}" class="h2" text-anchor="middle">{}</text>"#, x + 29, y + 34, esc(&initial)));
+        let data = s(u.get("avatar_data"));
+        if !data.is_empty() {
+            body.push_str(&format!(r#"<image href="{}" x="{}" y="{}" width="38" height="38" rx="19"/>"#, data, x + 10, y + 8));
+        } else {
+            let initial = login.chars().next().unwrap_or('?').to_uppercase().to_string();
+            body.push_str(&format!(r#"<circle cx="{}" cy="{}" r="19" class="panel2"/>"#, x + 29, y + 27));
+            body.push_str(&format!(r#"<text x="{}" y="{}" class="h2" text-anchor="middle">{}</text>"#, x + 29, y + 34, esc(&initial)));
+        }
         body.push_str(&format!(r#"<text x="{}" y="{}" class="body">{}</text>"#, x + 60, y + 22, esc(&cut(&s(u.get("login")), 24))));
         body.push_str(&format!(r#"<text x="{}" y="{}" class="meta">{} commits · {}%</text>"#,
             x + 60, y + 40, n(u.get("contributions")), f64::round(f(u.get("percent")) * 10.0) / 10.0));
@@ -448,7 +452,30 @@ fn trend(a: &Json) -> String {
     let sum: i64 = days.iter().map(|d| n(d.get("commits"))).sum();
     let avg = if total_days > 0 { sum / total_days as i64 } else { 0 };
     body.push_str(&format!(r#"<text x="40" y="{}" class="meta">样本 {} 天 · 合计 {} 次提交 · 日均 {} 次</text>"#, base_y + 52, total_days, sum, avg));
-    wrap(&body, base_y + 80, a, "更新趋势 Trend")
+
+    // Contributor avatar strip (top contributors who drove the trend).
+    let mut extra_h = 0i32;
+    let users: Vec<&Json> = arr(a, "contributors").into_iter().take(8).collect();
+    if !users.is_empty() {
+        let sy = base_y + 74;
+        body.push_str(&format!(r#"<rect x="40" y="{}" width="880" height="80" rx="8" class="panel"/>"#, sy));
+        body.push_str(&format!(r#"<text x="56" y="{}" class="meta">主要贡献者</text>"#, sy + 18));
+        let start_x = 56;
+        for (i, u) in users.iter().enumerate() {
+            let ux = start_x + (i as i32) * 104;
+            let data = s(u.get("avatar_data"));
+            if !data.is_empty() {
+                body.push_str(&format!(r#"<image href="{}" x="{}" y="{}" width="40" height="40" rx="20"/>"#, data, ux, sy + 26));
+            } else {
+                let initial = s(u.get("login")).chars().next().unwrap_or('?').to_uppercase().to_string();
+                body.push_str(&format!(r#"<circle cx="{}" cy="{}" r="20" class="blue" opacity="0.4"/>"#, ux + 20, sy + 46));
+                body.push_str(&format!(r#"<text x="{}" y="{}" class="h2" text-anchor="middle">{}</text>"#, ux + 20, sy + 52, esc(&initial)));
+            }
+            body.push_str(&format!(r#"<text x="{}" y="{}" class="meta" text-anchor="middle">{}</text>"#, ux + 20, sy + 76, esc(&cut(&s(u.get("login")), 12))));
+        }
+        extra_h = 100;
+    }
+    wrap(&body, base_y + 80 + extra_h, a, "更新趋势 Trend")
 }
 
 /// Available view names.

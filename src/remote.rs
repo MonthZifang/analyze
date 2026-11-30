@@ -36,17 +36,41 @@ pub fn parse_github_url(url: &str) -> Option<(String, String)> {
     Some((parts[0].to_string(), repo.to_string()))
 }
 
-fn api_get(path: &str) -> Result<Json> {
+/// Resolve a GitHub token: explicit env var, else the `gh` CLI login.
+/// The token is read into memory only and never printed.
+pub fn resolve_token() -> Option<String> {
+    if let Ok(t) = std::env::var("GITHUB_TOKEN") {
+        if !t.trim().is_empty() {
+            return Some(t.trim().to_string());
+        }
+    }
+    if let Ok(t) = std::env::var("GH_TOKEN") {
+        if !t.trim().is_empty() {
+            return Some(t.trim().to_string());
+        }
+    }
+    let out = Command::new("gh").arg("auth").arg("token").output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let t = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if t.is_empty() { None } else { Some(t) }
+}
+
+fn api_get(path: &str, token: Option<&str>) -> Result<Json> {
     let url = format!("https://api.github.com{}", path);
-    let output = Command::new("curl")
-        .arg("-sS")
+    let mut cmd = Command::new("curl");
+    cmd.arg("-sS")
         .arg("-m")
         .arg("25")
         .arg("-H")
         .arg("Accept: application/vnd.github+json")
         .arg("-H")
-        .arg("User-Agent: git-analyze-mcp")
-        .arg(&url)
+        .arg("User-Agent: git-analyze-mcp");
+    if let Some(t) = token {
+        cmd.arg("-H").arg(format!("Authorization: token {}", t));
+    }
+    let output = cmd.arg(&url)
         .output()
         .map_err(|e| GitError(format!("failed to run curl: {}", e)))?;
     if !output.status.success() {
@@ -79,7 +103,9 @@ pub fn analyze(url: &str, top_authors: usize, recent: usize, rev: Option<&str>) 
     let (owner, repo) = parse_github_url(url)
         .ok_or_else(|| GitError(format!("not a GitHub repo URL: {}", url)))?;
     let base = format!("/repos/{}/{}", owner, repo);
-    let meta = api_get(&base)?;
+    let token = resolve_token();
+    let token_ref = token.as_deref();
+    let meta = api_get(&base, token_ref)?;
     let full_name = s(meta.get("full_name"));
     let branch = s(meta.get("default_branch"));
     let head = s(meta.get("pushed_at"));
@@ -87,7 +113,7 @@ pub fn analyze(url: &str, top_authors: usize, recent: usize, rev: Option<&str>) 
 
     // Total commit count: the contributors endpoint contributions sum equals
     // the repo commit total (with `an=true` including anonymous authors).
-    let contributors = api_get(&format!("{}/contributors?per_page=100&an=true", base))?;
+    let contributors = api_get(&format!("{}/contributors?per_page=100&an=true", base), token_ref)?;
     let mut total: i64 = 0;
     let mut authors: Vec<(String, i64)> = Vec::new();
     if let Some(arr) = contributors.as_array() {
@@ -126,7 +152,7 @@ pub fn analyze(url: &str, top_authors: usize, recent: usize, rev: Option<&str>) 
     // Recent commits list (without file stats).
     let rev_param = rev.map(|r| format!("&sha={}", r)).unwrap_or_default();
     let commits_url = format!("{}/commits?per_page={}{}", base, recent.min(100), rev_param);
-    let commits = api_get(&commits_url)?;
+    let commits = api_get(&commits_url, token_ref)?;
     let mut recent_rows: Vec<Json> = Vec::new();
     if let Some(arr) = commits.as_array() {
         for c in arr.iter().take(recent) {
@@ -137,7 +163,7 @@ pub fn analyze(url: &str, top_authors: usize, recent: usize, rev: Option<&str>) 
             let subject = message.lines().next().unwrap_or("").to_string();
             let body = message.lines().skip(1).collect::<Vec<_>>().join("\n").trim().to_string();
             // Fetch per-commit files for "what changed".
-            let detail = api_get(&format!("{}/commits/{}", base, sha));
+            let detail = api_get(&format!("{}/commits/{}", base, sha), token_ref);
             let mut files: Vec<Json> = Vec::new();
             let mut additions: i64 = 0;
             let mut deletions: i64 = 0;

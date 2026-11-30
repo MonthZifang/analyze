@@ -54,8 +54,9 @@
       <div><button id="go">分析</button></div>
     </div>
     <div class="hint">
-      免登录限 60 次/小时（每次分析约 3+N 次请求）。
-      <a href="#" id="tokenToggle">使用 Personal Access Token</a> 可提高到 5000 次/小时；token 只保存在本浏览器会话中。
+      免登录限 60 次/小时（每次分析约 3+N 次请求），触发限流时可在下方填入
+      <a href="#" id="tokenToggle">Personal Access Token</a>（提高到 5000 次/小时，只存在本浏览器会话），
+      或在链接后面加 <code>&amp;token=ghp_...</code> 自动带入。
     </div>
     <div id="tokenRow" style="display:none;margin-top:10px">
       <input id="token" type="text" placeholder="ghp_... （仅存在本浏览器 sessionStorage）">
@@ -185,6 +186,18 @@ $('repo').addEventListener('keydown', (e) => { if (e.key === 'Enter') run(); });
 const qs = new URLSearchParams(location.search);
 if (qs.has('repo')) $('repo').value = qs.get('repo');
 if (qs.has('recent')) $('recent').value = qs.get('recent');
+// A token can be supplied via ?token=... (saved to this browser session).
+if (qs.has('token')) {
+  const t = qs.get('token').trim();
+  if (t) {
+    sessionToken = t;
+    sessionStorage.setItem('gha_token', t);
+    $('token').value = t;
+    $('tokenRow').style.display = 'block';
+    // Remove the token from the address bar so it isn't leaked in history.
+    try { history.replaceState(null, '', location.pathname + '?' + new URLSearchParams({repo: $('repo').value, recent: $('recent').value}).toString()); } catch (e) {}
+  }
+}
 if (qs.has('repo')) run();
 </script>
 </body>

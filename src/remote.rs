@@ -9,6 +9,7 @@
 
 use crate::json::{self, Json};
 use crate::analyzer::GitError;
+use crate::b64;
 use std::collections::BTreeMap;
 use std::process::Command;
 
@@ -89,6 +90,38 @@ fn api_get(path: &str, token: Option<&str>) -> Result<Json> {
         }
     }
     Ok(value)
+}
+
+/// Download a small avatar PNG/JPEG as a base64 data URL for SVG embedding.
+/// Failures are silent (the caller falls back to an initial glyph).
+fn avatar_data_url(url: &str) -> Option<String> {
+    if url.is_empty() {
+        return None;
+    }
+    // GitHub avatars accept a size param; 64px keeps the SVG small.
+    let small = if url.contains('?') {
+        format!("{}&s=64", url)
+    } else {
+        format!("{}?s=64", url)
+    };
+    let out = Command::new("curl")
+        .arg("-sS").arg("-m").arg("20").arg("-L")
+        .arg("--retry").arg("2").arg("--http1.1")
+        .arg("-A").arg("Mozilla/5.0")
+        .arg(&small)
+        .output()
+        .ok()?;
+    if !out.status.success() || out.stdout.is_empty() || out.stdout.len() > 500_000 {
+        return None;
+    }
+    let mime = if out.stdout.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        "image/jpeg"
+    } else if out.stdout.starts_with(b"<svg") || out.stdout.starts_with(b"<?xml") {
+        return None; // SVG avatars cannot be nested safely
+    } else {
+        "image/png"
+    };
+    Some(format!("data:{};base64,{}", mime, b64::encode(&out.stdout)))
 }
 
 fn s(v: Option<&Json>) -> String {
@@ -211,12 +244,15 @@ pub fn analyze(url: &str, top_authors: usize, recent: usize, rev: Option<&str>) 
 
     // ---- Enriched data for the multi-view report ----
     // Contributors with avatars, profile URLs and percentages.
-    let contrib_rows: Vec<Json> = if let Some(arr) = contributors.as_array() {
+    let mut contrib_rows: Vec<Json> = if let Some(arr) = contributors.as_array() {
         arr.iter().take(20).map(|c| {
             let cnt = n(c.get("contributions"));
+            let avatar_url = s(c.get("avatar_url"));
+            let avatar = avatar_data_url(&avatar_url).unwrap_or_default();
             json::object(vec![
                 ("login", Json::str(&s(c.get("login")))),
-                ("avatar_url", Json::str(&s(c.get("avatar_url")))),
+                ("avatar_url", Json::str(&avatar_url)),
+                ("avatar_data", Json::str(&avatar)),
                 ("profile", Json::str(&s(c.get("html_url")))),
                 ("contributions", Json::num(cnt)),
                 ("percent", Json::num(if total > 0 {
@@ -225,6 +261,11 @@ pub fn analyze(url: &str, top_authors: usize, recent: usize, rev: Option<&str>) 
             ])
         }).collect()
     } else { Vec::new() };
+    // Sort by contribution count descending (stable, then by name).
+    contrib_rows.sort_by(|a, b| {
+        n(b.get("contributions")).cmp(&n(a.get("contributions")))
+            .then_with(|| s(a.get("login")).cmp(&s(b.get("login"))))
+    });
     obj = json::insert(obj, "contributors", Json::Arr(contrib_rows));
 
     // Aggregate file stats + commit types + monthly activity from the recent
@@ -296,5 +337,52 @@ pub fn analyze(url: &str, top_authors: usize, recent: usize, rev: Option<&str>) 
     };
     obj = json::insert(obj, "monthly_activity", Json::Arr(activity_rows));
 
+    // ---- Daily activity: fetch up to 100 commits (no per-commit detail) ----
+    let daily_url = format!("{}/commits?per_page=100{}", base, rev_param);
+    if let Ok(daily) = api_get(&daily_url, token_ref) {
+        let mut day_agg: BTreeMap<String, i64> = BTreeMap::new();
+        let mut day_author: BTreeMap<String, BTreeMap<String, i64>> = BTreeMap::new();
+        if let Some(arr) = daily.as_array() {
+            for c in arr {
+                let cm = c.get("commit").unwrap_or(&Json::Null);
+                let au = cm.get("author").unwrap_or(&Json::Null);
+                let date = s(au.get("date"));
+                if date.len() >= 10 {
+                    let day = date[..10].to_string();
+                    *day_agg.entry(day.clone()).or_insert(0) += 1;
+                    let who = cut_str(&s(au.get("name")), 20);
+                    *day_author.entry(day.clone()).or_default()
+                        .entry(who).or_insert(0) += 1;
+                }
+            }
+        }
+        let daily_rows: Vec<Json> = {
+            let mut v: Vec<(&String, &i64)> = day_agg.iter().collect();
+            v.sort_by(|a, b| a.0.cmp(b.0));
+            v.into_iter().map(|(d, cnt)| {
+                let authors: Vec<(String, i64)> = day_author.get(d)
+                    .map(|m| m.iter().map(|(k, v)| (k.clone(), *v)).collect())
+                    .unwrap_or_default();
+                let top = authors.iter().max_by_key(|(_, c)| *c)
+                    .map(|(k, _)| k.clone()).unwrap_or_default();
+                json::object(vec![
+                    ("date", Json::str(d)),
+                    ("commits", Json::num(*cnt)),
+                    ("top_author", Json::str(&top)),
+                    ("authors", Json::num(authors.len() as i64)),
+                ])
+            }).collect()
+        };
+        obj = json::insert(obj, "daily_activity", Json::Arr(daily_rows));
+    }
+
     Ok(obj)
+}
+
+fn cut_str(input: &str, max: usize) -> String {
+    if input.chars().count() > max {
+        input.chars().take(max).collect()
+    } else {
+        input.to_string()
+    }
 }

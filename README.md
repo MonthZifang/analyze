@@ -9,6 +9,18 @@
 
 ![数据看板](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/dashboard.svg)
 
+**提交用户表 Users** — 带头像的用户表格，按提交数量排序：
+
+![提交用户](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/users.svg)
+
+**每日统计 Daily** — 每天更新了多少提交、最活跃用户、贡献者数：
+
+![每日统计](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/daily.svg)
+
+**更新趋势 Trend** — 每日提交折线趋势图（含日均）：
+
+![更新趋势](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/trend.svg)
+
 **提交榜 Leaderboard** — 作者提交数排名（带奖牌与条形图）：
 
 ![提交榜](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/leaderboard.svg)

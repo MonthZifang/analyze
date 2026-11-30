@@ -4,6 +4,7 @@
 //! leaderboard, and per-commit change details.
 
 pub mod analyzer;
+pub mod b64;
 pub mod json;
 pub mod mcp;
 pub mod remote;

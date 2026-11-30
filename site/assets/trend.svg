@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="510" viewBox="0 0 960 510">
+<defs><style>
+  .bg { fill: #0d1117; }
+  .panel { fill: #161b22; stroke: #30363d; stroke-width: 1; }
+  .panel2 { fill: #1c2128; }
+  .bar { fill: #161b22; }
+  .h1 { fill: #e6edf3; font: bold 22px -apple-system, "Segoe UI", "Noto Sans SC", sans-serif; }
+  .h2 { fill: #58a6ff; font: bold 15px -apple-system, "Segoe UI", "Noto Sans SC", sans-serif; }
+  .body { fill: #e6edf3; font: 13px -apple-system, "Segoe UI", "Noto Sans SC", sans-serif; }
+  .meta { fill: #8b949e; font: 11px -apple-system, "Segoe UI", "Noto Sans SC", sans-serif; }
+  .rank { fill: #3fb950; font: bold 13px -apple-system, sans-serif; }
+  .num { fill: #e6edf3; font: 12px -apple-system, sans-serif; }
+  .hash { fill: #58a6ff; font: bold 12px monospace; }
+  .subject { fill: #e6edf3; font: bold 13px -apple-system, "Noto Sans SC", sans-serif; }
+  .file { fill: #c9d1d9; font: 12px monospace; }
+  .status { fill: #8b949e; font: 11px -apple-system, sans-serif; }
+  .add { fill: #3fb950; } .del { fill: #f85149; }
+  .blue { fill: #58a6ff; } .purple { fill: #bc8cff; } .yellow { fill: #e3b341; }
+  .big { fill: #e6edf3; font: bold 30px -apple-system, "Segoe UI", sans-serif; }
+  .biglabel { fill: #8b949e; font: 11px -apple-system, "Noto Sans SC", sans-serif; }
+  .rank1 { fill: #e3b341; } .rank2 { fill: #c9d1d9; } .rank3 { fill: #d29922; }
+</style></defs>
+<rect width="960" height="510" class="bg"/>
+<rect width="960" height="96" class="bar"/>
+<text x="40" y="40" class="h1">MonthZifang/Quelmara <tspan class="meta" font-size="12">/ 更新趋势 Trend</tspan></text>
+<text x="40" y="68" class="meta">提交总数 665 · 分支 master · 更新 2026-11-30 · git-analyze-mcp</text>
+<text x="40" y="118" class="h2">更新趋势 (Trend) · 每日提交折线图（最近提交样本）</text><line x1="70" y1="430" x2="910" y2="430" stroke="#30363d" stroke-width="1" opacity="0.5"/><text x="62" y="434" class="meta" text-anchor="end">0</text><line x1="70" y1="340" x2="910" y2="340" stroke="#30363d" stroke-width="1" opacity="0.5"/><text x="62" y="344" class="meta" text-anchor="end">5</text><line x1="70" y1="250" x2="910" y2="250" stroke="#30363d" stroke-width="1" opacity="0.5"/><text x="62" y="254" class="meta" text-anchor="end">10</text><line x1="70" y1="160" x2="910" y2="160" stroke="#30363d" stroke-width="1" opacity="0.5"/><text x="62" y="164" class="meta" text-anchor="end">15</text><line x1="70" y1="70" x2="910" y2="70" stroke="#30363d" stroke-width="1" opacity="0.5"/><text x="62" y="74" class="meta" text-anchor="end">20</text><polygon points="70,379 134,413 198,70 262,413 326,362 390,396 454,413 518,362 582,156 646,328 710,225 774,173 838,328 902,293 910,430 70,430" class="blue" opacity="0.18"/><polyline points="70,379 134,413 198,70 262,413 326,362 390,396 454,413 518,362 582,156 646,328 710,225 774,173 838,328 902,293" fill="none" stroke="#58a6ff" stroke-width="2.5"/><circle cx="70" cy="379" r="3.5" class="blue"/><circle cx="134" cy="413" r="3.5" class="blue"/><circle cx="198" cy="70" r="3.5" class="blue"/><circle cx="262" cy="413" r="3.5" class="blue"/><circle cx="326" cy="362" r="3.5" class="blue"/><circle cx="390" cy="396" r="3.5" class="blue"/><circle cx="454" cy="413" r="3.5" class="blue"/><circle cx="518" cy="362" r="3.5" class="blue"/><circle cx="582" cy="156" r="3.5" class="blue"/><circle cx="646" cy="328" r="3.5" class="blue"/><circle cx="710" cy="225" r="3.5" class="blue"/><circle cx="774" cy="173" r="3.5" class="blue"/><circle cx="838" cy="328" r="3.5" class="blue"/><circle cx="902" cy="293" r="3.5" class="blue"/><text x="70" y="450" class="meta" text-anchor="middle">2026-11-11</text><text x="198" y="450" class="meta" text-anchor="middle">2026-11-14</text><text x="326" y="450" class="meta" text-anchor="middle">2026-11-18</text><text x="454" y="450" class="meta" text-anchor="middle">2026-11-22</text><text x="582" y="450" class="meta" text-anchor="middle">2026-11-24</text><text x="710" y="450" class="meta" text-anchor="middle">2026-11-26</text><text x="838" y="450" class="meta" text-anchor="middle">2026-11-29</text><text x="902" y="450" class="meta" text-anchor="middle">2026-11-30</text><text x="40" y="482" class="meta">样本 14 天 · 合计 100 次提交 · 日均 7 次</text>
+</svg>
+

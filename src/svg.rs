@@ -319,8 +319,143 @@ fn activity(a: &Json) -> String {
     wrap(&body, base_y + 60, a, "活跃度 Activity")
 }
 
+// ---------------------------------------------------------------------------
+// 8. Users — contributor table WITH embedded avatars, sorted by commits
+// ---------------------------------------------------------------------------
+fn users(a: &Json) -> String {
+    let users = arr(a, "contributors");
+    let total = n(a.get("total_commits")).max(1);
+    let mut body = String::new();
+    body.push_str(&format!(r#"<text x="40" y="118" class="h2">提交用户表 (Submitters) · 按提交数量排序</text>"#));
+
+    // Table header
+    let ty = 138;
+    body.push_str(&format!(r#"<rect x="40" y="{}" width="880" height="28" rx="4" class="panel2"/>"#, ty));
+    body.push_str(&format!(r#"<text x="56" y="{}" class="meta">#</text>"#, ty + 18));
+    body.push_str(&format!(r#"<text x="96" y="{}" class="meta">用户</text>"#, ty + 18));
+    body.push_str(&format!(r#"<text x="520" y="{}" class="meta">提交数</text>"#, ty + 18));
+    body.push_str(&format!(r#"<text x="680" y="{}" class="meta">占比</text>"#, ty + 18));
+    body.push_str(&format!(r#"<text x="900" y="{}" class="meta" text-anchor="end">贡献条</text>"#, ty + 18));
+
+    for (i, u) in users.iter().enumerate() {
+        let y = ty + 32 + (i as i32) * 46;
+        let cnt = n(u.get("contributions"));
+        let pct = f(u.get("percent"));
+        let login = cut(&s(u.get("login")), 28);
+        body.push_str(&format!(r#"<rect x="40" y="{}" width="880" height="42" rx="6" class="{}"/>"#, y, if i % 2 == 0 { "panel" } else { "panel2" }));
+        // rank
+        let rcls = if i == 0 { "rank1" } else if i == 1 { "rank2" } else if i == 2 { "rank3" } else { "rank" };
+        body.push_str(&format!(r#"<text x="56" y="{}" class="{}">{}</text>"#, y + 27, rcls, i + 1));
+        // avatar (embedded data URL); fallback to initial circle
+        let data = s(u.get("avatar_data"));
+        if !data.is_empty() {
+            body.push_str(&format!(r#"<image href="{}" x="90" y="{}" width="32" height="32" rx="16"/>"#, data, y + 5));
+        } else {
+            let initial = login.chars().next().unwrap_or('?').to_uppercase().to_string();
+            body.push_str(&format!(r#"<circle cx="106" cy="{}" r="16" class="blue" opacity="0.4"/>"#, y + 21));
+            body.push_str(&format!(r#"<text x="106" y="{}" class="h2" text-anchor="middle">{}</text>"#, y + 27, esc(&initial)));
+        }
+        body.push_str(&format!(r#"<text x="134" y="{}" class="body">{}</text>"#, y + 27, esc(&login)));
+        body.push_str(&format!(r#"<text x="520" y="{}" class="num">{}</text>"#, y + 27, cnt));
+        body.push_str(&format!(r#"<text x="680" y="{}" class="meta">{}%</text>"#, y + 27, pct));
+        // contribution bar
+        let bw = ((cnt as f64 / total as f64) * 220.0).max(2.0) as i32;
+        body.push_str(&format!(r#"<rect x="720" y="{}" width="{}" height="14" rx="3" class="{}" opacity="0.85"/>"#, y + 14, bw, if i == 0 { "yellow" } else { "blue" }));
+    }
+    wrap(&body, ty + 40 + (users.len() as i32) * 46, a, "提交用户 Users")
+}
+
+// ---------------------------------------------------------------------------
+// 9. Daily — per-day commit counts table
+// ---------------------------------------------------------------------------
+fn daily(a: &Json) -> String {
+    let days: Vec<&Json> = {
+        let mut v = arr(a, "daily_activity");
+        v.reverse(); // newest first
+        v.truncate(20);
+        v
+    };
+    let mut body = String::new();
+    body.push_str(&format!(r#"<text x="40" y="118" class="h2">每日提交统计 (Daily commits) · 最近 {} 天（样本）</text>"#, days.len()));
+    let ty = 138;
+    body.push_str(&format!(r#"<rect x="40" y="{}" width="880" height="28" rx="4" class="panel2"/>"#, ty));
+    body.push_str(&format!(r#"<text x="56" y="{}" class="meta">日期</text>"#, ty + 18));
+    body.push_str(&format!(r#"<text x="240" y="{}" class="meta">提交数</text>"#, ty + 18));
+    body.push_str(&format!(r#"<text x="440" y="{}" class="meta">最活跃用户</text>"#, ty + 18));
+    body.push_str(&format!(r#"<text x="760" y="{}" class="meta">贡献者数</text>"#, ty + 18));
+    for (i, d) in days.iter().enumerate() {
+        let y = ty + 32 + (i as i32) * 32;
+        let cnt = n(d.get("commits"));
+        body.push_str(&format!(r#"<rect x="40" y="{}" width="880" height="28" rx="5" class="{}"/>"#, y, if i % 2 == 0 { "panel" } else { "panel2" }));
+        body.push_str(&format!(r#"<text x="56" y="{}" class="body">{}</text>"#, y + 19, esc(&cut(&s(d.get("date")), 10))));
+        body.push_str(&format!(r#"<text x="240" y="{}" class="num">{}</text>"#, y + 19, cnt));
+        // mini bar
+        let bw = (cnt * 12).min(140).max(2);
+        body.push_str(&format!(r#"<rect x="300" y="{}" width="{}" height="12" rx="3" class="blue" opacity="0.8"/>"#, y + 8, bw));
+        body.push_str(&format!(r#"<text x="440" y="{}" class="meta">{}</text>"#, y + 19, esc(&cut(&s(d.get("top_author")), 26))));
+        body.push_str(&format!(r#"<text x="760" y="{}" class="meta">{}</text>"#, y + 19, n(d.get("authors"))));
+    }
+    wrap(&body, ty + 40 + (days.len() as i32) * 32, a, "每日统计 Daily")
+}
+
+// ---------------------------------------------------------------------------
+// 10. Trend — line/area chart of daily commits
+// ---------------------------------------------------------------------------
+fn trend(a: &Json) -> String {
+    let days: Vec<&Json> = arr(a, "daily_activity");
+    let mut body = String::new();
+    body.push_str(&format!(r#"<text x="40" y="118" class="h2">更新趋势 (Trend) · 每日提交折线图（最近提交样本）</text>"#));
+    let base_y = 430i32;
+    let left = 70i32;
+    let right = 910i32;
+    let max = days.iter().map(|d| n(d.get("commits"))).max().unwrap_or(1).max(1) as f64;
+    // grid lines
+    for g in 0..=4 {
+        let gy = base_y - (g as i32) * 90;
+        body.push_str(&format!(r##"<line x1="{}" y1="{}" x2="{}" y2="{}" stroke="#30363d" stroke-width="1" opacity="0.5"/>"##, left, gy, right, gy));
+        body.push_str(&format!(r#"<text x="{}" y="{}" class="meta" text-anchor="end">{}</text>"#, left - 8, gy + 4, g * (max / 4.0) as i64));
+    }
+    if !days.is_empty() {
+        let npts = days.len();
+        let step = (right - left) / (npts.max(2) - 1) as i32;
+        let mut pts: Vec<(i32, i32)> = Vec::new();
+        for (i, d) in days.iter().enumerate() {
+            let x = left + (i as i32) * step;
+            let y = base_y - ((n(d.get("commits")) as f64 / max) * 360.0) as i32;
+            pts.push((x, y));
+        }
+        // area polygon
+        let poly = pts.iter().map(|(x, y)| format!("{},{}", x, y)).collect::<Vec<_>>().join(" ");
+        body.push_str(&format!(r##"<polygon points="{} {} {}" class="blue" opacity="0.18"/>"##,
+            poly, format!("{},{}", right, base_y), format!("{},{}", left, base_y)));
+        // line + points
+        let path = pts.iter().map(|(x, y)| format!("{},{}", x, y)).collect::<Vec<_>>().join(" ");
+        body.push_str(&format!(r##"<polyline points="{}" fill="none" stroke="#58a6ff" stroke-width="2.5"/>"##, path));
+        for (x, y) in &pts {
+            body.push_str(&format!(r#"<circle cx="{}" cy="{}" r="3.5" class="blue"/>"#, x, y));
+        }
+        // x labels (sparse)
+        let label_every = (npts / 6).max(1);
+        for (i, d) in days.iter().enumerate() {
+            if i % label_every == 0 || i == npts - 1 {
+                let x = left + (i as i32) * step;
+                body.push_str(&format!(r#"<text x="{}" y="{}" class="meta" text-anchor="middle">{}</text>"#, x, base_y + 20, esc(&cut(&s(d.get("date")), 10))));
+            }
+        }
+    }
+    // legend
+    let total_days = days.len();
+    let sum: i64 = days.iter().map(|d| n(d.get("commits"))).sum();
+    let avg = if total_days > 0 { sum / total_days as i64 } else { 0 };
+    body.push_str(&format!(r#"<text x="40" y="{}" class="meta">样本 {} 天 · 合计 {} 次提交 · 日均 {} 次</text>"#, base_y + 52, total_days, sum, avg));
+    wrap(&body, base_y + 80, a, "更新趋势 Trend")
+}
+
 /// Available view names.
-pub const VIEWS: &[&str] = &["overview", "dashboard", "leaderboard", "contributors", "commits", "files", "activity"];
+pub const VIEWS: &[&str] = &[
+    "overview", "dashboard", "leaderboard", "contributors", "commits",
+    "files", "activity", "users", "daily", "trend",
+];
 
 /// Dispatch to a named view; unknown names fall back to overview.
 pub fn render_view(a: &Json, view: &str) -> String {
@@ -331,6 +466,9 @@ pub fn render_view(a: &Json, view: &str) -> String {
         "commits" => commits(a),
         "files" => files_view(a),
         "activity" => activity(a),
+        "users" => users(a),
+        "daily" => daily(a),
+        "trend" => trend(a),
         _ => overview(a),
     }
 }

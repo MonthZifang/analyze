@@ -419,7 +419,8 @@ fn serve_client(mut stream: TcpStream) {
     // Direct-link endpoints: call in a browser/Markdown link, no JSON-RPC needed.
     //   GET /analyze?repo=...&recent=...   -> JSON
     //   GET /report?repo=...&recent=...    -> Markdown
-    if method == "GET" && (path.starts_with("/analyze") || path.starts_with("/report")) {
+    if method == "GET" && (path.starts_with("/analyze") || path.starts_with("/report") || path.starts_with("/svg")) {
+        let is_svg = path.starts_with("/svg");
         let is_report = path.starts_with("/report");
         let query = path.split_once('?').map(|(_, q)| q).unwrap_or("");
         let params = report::query_pairs(query);
@@ -436,12 +437,16 @@ fn serve_client(mut stream: TcpStream) {
         );
         match result {
             Ok(value) => {
-                let body = if is_report {
+                let body = if is_svg {
+                    crate::svg::render(&value).into_bytes()
+                } else if is_report {
                     report::markdown(&value).into_bytes()
                 } else {
                     json::to_string(&value).into_bytes()
                 };
-                let ctype = if is_report {
+                let ctype = if is_svg {
+                    "image/svg+xml; charset=utf-8"
+                } else if is_report {
                     "text/markdown; charset=utf-8"
                 } else {
                     "application/json; charset=utf-8"

@@ -1,5 +1,10 @@
 # git-analyze-mcp
 
+![Quelmara 仓库分析报告](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/analysis.svg)
+
+> 上图为自动生成并定时刷新的仓库分析报告（SVG），在 GitHub Markdown 中直接内联渲染。
+> 由 `.github/workflows/report.yml` 每 6 小时更新一次。
+
 一个用 **纯 Rust**（零第三方依赖）编写的 Git 仓库分析工具，通过 MCP（Model Context Protocol）对外暴露工具。 calling 这个链接 / 调用工具即可分析本地仓库或 GitHub 在线仓库（如 `https://github.com/MonthZifang/Quelmara`）的：
 
 - **提交总次数**（含合并提交数、首次/末次提交时间、分支、HEAD）

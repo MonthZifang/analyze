@@ -9,6 +9,7 @@ pub mod mcp;
 pub mod remote;
 pub mod report;
 pub mod site;
+pub mod svg;
 
 pub use analyzer::GitError;
 

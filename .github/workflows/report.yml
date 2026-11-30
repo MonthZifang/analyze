@@ -1,0 +1,33 @@
+name: Refresh report image
+
+on:
+  schedule:
+    - cron: '0 */6 * * *'   # every 6 hours
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Generate report SVG
+        run: |
+          cargo run --quiet -- --svg --repo https://github.com/MonthZifang/Quelmara --limit 5 > site/assets/analysis.svg
+          test -s site/assets/analysis.svg
+      - name: Commit if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add site/assets/analysis.svg
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: refresh report SVG (scheduled)"
+            git push
+          else
+            echo "no changes"
+          fi

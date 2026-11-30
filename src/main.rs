@@ -25,6 +25,7 @@ fn print_help() {
     println!("  git-analyze-mcp --leaderboard [--repo DIR] [--limit N]");
     println!("  git-analyze-mcp --commits [--repo DIR] [--limit N]");
     println!("  git-analyze-mcp --site                          Generate static GitHub Pages site");
+    println!("  git-analyze-mcp --svg --repo URL [--recent N]  Print report as SVG image");
     println!("  git-analyze-mcp --help");
 }
 
@@ -37,6 +38,7 @@ fn main() {
     let mut one_shot: Option<&str> = None;
     let mut limit: usize = 20;
     let mut gen_site = false;
+    let mut gen_svg = false;
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
@@ -55,6 +57,7 @@ fn main() {
             "--leaderboard" => { one_shot = Some("leaderboard"); i += 1; }
             "--commits" => { one_shot = Some("commits"); i += 1; }
             "--site" => { gen_site = true; i += 1; }
+            "--svg" => { gen_svg = true; i += 1; }
             "--help" | "-h" => { print_help(); return; }
             other => {
                 eprintln!("unknown argument: {}", other);
@@ -76,6 +79,14 @@ fn main() {
                 std::process::exit(1);
             }
             println!("wrote {}", path);
+        }
+        return;
+    }
+
+    if gen_svg {
+        match git_analyze_mcp::analyze_any(repo.as_deref(), 10, limit.min(20), None, None, None) {
+            Ok(value) => println!("{}", git_analyze_mcp::svg::render(&value)),
+            Err(e) => { eprintln!("error: {}", e); std::process::exit(1); }
         }
         return;
     }

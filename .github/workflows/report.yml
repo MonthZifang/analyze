@@ -17,6 +17,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - name: Generate all report SVGs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           for v in overview dashboard leaderboard contributors commits files activity; do
             cargo run --quiet -- --svg --repo https://github.com/MonthZifang/Quelmara --limit 10 --view "$v" > "site/assets/$v.svg"

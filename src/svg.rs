@@ -642,11 +642,98 @@ fn summary(a: &Json) -> String {
     wrap(&body, ly + 40, a, "仓库摘要 Summary")
 }
 
+// ---------------------------------------------------------------------------
+// 16. Deps — module dependency graph (static; the web page is draggable)
+// ---------------------------------------------------------------------------
+fn deps(a: &Json) -> String {
+    let dep = a.get("dependencies").cloned().unwrap_or(Json::Null);
+    let nodes = dep.get("nodes").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+    let edges = dep.get("edges").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+    let mut body = String::new();
+    body.push_str(&format!(
+        r#"<text x="40" y="118" class="h2">模块依赖图 (Dependencies) · {} 个模块 / {} 条依赖</text>"#,
+        nodes.len(), edges.len()));
+
+    if nodes.is_empty() {
+        body.push_str(r#"<text x="40" y="160" class="meta">无依赖数据（仓库未提供可解析的 import，或依赖扫描被关闭）</text>"#);
+        return wrap(&body, 200, a, "依赖图 Deps");
+    }
+
+    // Circular layout grouped by top-level directory.
+    let cx = 480.0f64;
+    let cy = 150.0 + (nodes.len() as f64).sqrt() * 34.0;
+    let radius = 90.0 + (nodes.len() as f64) * 5.2;
+    let mut pos: Vec<(f64, f64)> = Vec::new();
+    for (i, _) in nodes.iter().enumerate() {
+        let ang = (i as f64) / (nodes.len() as f64) * std::f64::consts::TAU - std::f64::consts::FRAC_PI_2;
+        pos.push((cx + radius * ang.cos(), cy + radius * ang.sin()));
+    }
+
+    // Edges first (under nodes), curved toward the centre for readability.
+    let palette = ["#58a6ff", "#3fb950", "#bc8cff", "#e3b341", "#f0883e", "#f85149", "#39c5cf"];
+    for e in &edges {
+        let s = n(e.get("source")) as usize;
+        let t = n(e.get("target")) as usize;
+        if s >= pos.len() || t >= pos.len() { continue; }
+        let (x1, y1) = pos[s];
+        let (x2, y2) = pos[t];
+        let mx = (x1 + x2) / 2.0;
+        let my = (y1 + y2) / 2.0;
+        // pull control point toward the centre
+        let cxp = mx + (cx - mx) * 0.28;
+        let cyp = my + (cy - my) * 0.28;
+        body.push_str(&format!(
+            r##"<path d="M{:.1},{:.1} Q{:.1},{:.1} {:.1},{:.1}" fill="none" stroke="#58a6ff" stroke-width="0.9" opacity="0.35"/>"##,
+            x1, y1, cxp, cyp, x2, y2));
+    }
+
+    // Nodes.
+    for (i, nd) in nodes.iter().enumerate() {
+        let (x, y) = pos[i];
+        let path = s(nd.get("path"));
+        let group = s(nd.get("group"));
+        let indeg = n(nd.get("imported_by"));
+        let outdeg = n(nd.get("imports"));
+        let r = 6.0 + (indeg as f64).sqrt() * 2.4 + (outdeg as f64) * 0.5;
+        let color = palette[group.len() % palette.len()];
+        body.push_str(&format!(
+            r##"<circle cx="{:.1}" cy="{:.1}" r="{:.1}" fill="{}" opacity="0.9" stroke="#0d1117" stroke-width="1.5"><title>{}</title></circle>"##,
+            x, y, r.min(22.0), color, esc(&path)));
+        if indeg >= 3 || outdeg >= 3 || nodes.len() <= 24 {
+            let label = path.rsplit('/').next().unwrap_or(&path);
+            body.push_str(&format!(
+                r#"<text x="{:.1}" y="{:.1}" class="meta" text-anchor="middle">{}</text>"#,
+                x, y - r.min(22.0) - 5.0, esc(&cut(label, 18))));
+        }
+    }
+
+    // Legend by group.
+    let mut groups: Vec<String> = Vec::new();
+    for nd in &nodes {
+        let g = s(nd.get("group"));
+        if !groups.contains(&g) { groups.push(g); }
+    }
+    let ly = cy + radius + 34.0;
+    for (i, g) in groups.iter().take(7).enumerate() {
+        let lx = 60.0 + (i as f64) * 120.0;
+        body.push_str(&format!(
+            r##"<circle cx="{:.0}" cy="{:.0}" r="5" fill="{}"/>"##,
+            lx, ly, palette[g.len() % palette.len()]));
+        body.push_str(&format!(
+            r#"<text x="{:.0}" y="{:.0}" class="meta">{}</text>"#, lx + 10.0, ly + 4.0, esc(&cut(g, 12))));
+    }
+    body.push_str(&format!(
+        r#"<text x="40" y="{:.0}" class="meta">节点大小 = 被依赖次数 · 圆环布局 · 在线交互版可拖拽每个节点</text>"#,
+        ly + 26.0));
+
+    wrap(&body, (ly + 50.0) as i32, a, "依赖图 Deps")
+}
+
 /// Available view names.
 pub const VIEWS: &[&str] = &[
     "overview", "dashboard", "leaderboard", "contributors", "commits",
     "files", "activity", "users", "daily", "trend", "heatmap", "weekday",
-    "hourly", "cumulative", "summary",
+    "hourly", "cumulative", "summary", "deps",
 ];
 
 /// Dispatch to a named view; unknown names fall back to overview.
@@ -666,6 +753,7 @@ pub fn render_view(a: &Json, view: &str) -> String {
         "hourly" => hourly(a),
         "cumulative" => cumulative(a),
         "summary" => summary(a),
+        "deps" => deps(a),
         _ => overview(a),
     }
 }

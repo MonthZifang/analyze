@@ -1,6 +1,6 @@
 # git-analyze-mcp
 
-## 📊 报告图片（15 种样式，自动定时刷新）
+## 📊 报告图片（16 种样式，自动定时刷新）
 
 > 以下 SVG 图片均由 Rust 生成，可直接在 GitHub Markdown 中用 `![](...)` 内联渲染。
 > `.github/workflows/report.yml` 每 6 小时自动刷新。
@@ -49,6 +49,10 @@
 
 ![仓库摘要](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/summary.svg)
 
+**模块依赖图 Deps** — 模块间的 import 关系（在线版可拖拽每个节点）：
+
+![依赖图](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/deps.svg)
+
 **提交记录 Commits** — 最近提交列表（标题/作者/增删行/文件数）：
 
 ![提交记录](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/commits.svg)
@@ -65,7 +69,10 @@
 
 ![总览](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/overview.svg)
 
-在线交互版（可切换全部 15 种样式）：https://monthzifang.github.io/analyze/
+在线交互版：
+
+- 报告图片切换（16 种样式）：https://monthzifang.github.io/analyze/
+- **交互式依赖图（可拖拽每个节点、平移、缩放、双击固定）**：https://monthzifang.github.io/analyze/deps.html
 
 一个用 **纯 Rust**（零第三方依赖）编写的 Git 仓库分析工具，通过 MCP（Model Context Protocol）对外暴露工具。 calling 这个链接 / 调用工具即可分析本地仓库或 GitHub 在线仓库（如 `https://github.com/MonthZifang/Quelmara`）的：
 
@@ -128,7 +135,7 @@ GitHub URL（`https://github.com/owner/repo`、`git@github.com:owner/repo.git`�
 
 ### SVG 图片样式
 
-`/svg` 端点和 `--svg` 命令支持 15 种样式，通过 `view` 参数切换：
+`/svg` 端点和 `--svg` 命令支持 16 种样式，通过 `view` 参数切换：
 
 | view | 说明 |
 | --- | --- |
@@ -145,6 +152,7 @@ GitHub URL（`https://github.com/owner/repo`、`git@github.com:owner/repo.git`�
 | `hourly` | 时段分布：一天中何时提交 |
 | `cumulative` | 累计增长：提交总量曲线 |
 | `summary` | 仓库摘要：关键指标概览 |
+| `deps` | 模块依赖图：import 关系（在线版可拖拽） |
 | `files` | 文件统计：改动最多的文件 |
 | `activity` | 活跃度：按月提交柱状图 |
 
@@ -160,6 +168,26 @@ git-analyze-mcp --svg --repo https://github.com/MonthZifang/Quelmara --view tren
 git-analyze-mcp --analyze --repo https://github.com/MonthZifang/Quelmara --limit 10 > analysis.json
 git-analyze-mcp --all-views site/assets --from-json analysis.json
 ```
+
+### 依赖图
+
+分析结果内置 `dependencies` 字段（节点 + 边），来源是仓库中 `import` / `#include` / `require` / `mod` 等语句：
+
+```bash
+# 默认扫描 std,bootstrap 两个目录（可用环境变量改）
+GIT_ANALYZE_DEPS_SCOPE=std,bootstrap git-analyze-mcp --analyze --repo https://github.com/MonthZifang/Quelmara > a.json
+
+# 导出交互图数据（供 deps.html 使用）
+git-analyze-mcp --deps-json site/assets/deps.json --from-json a.json
+
+# 静态 SVG 依赖图
+git-analyze-mcp --svg --from-json a.json --view deps > deps.svg
+
+# 关闭依赖扫描
+GIT_ANALYZE_DEPS=0 git-analyze-mcp --analyze ...
+```
+
+支持的导入语法：`.qma`（`import std.str`）、`.py`、`.c/.h/.cpp`（`#include "x.h"`）、`.go`、`.js/.ts`、`.rs`（`mod x;`）。文件内容通过 `raw.githubusercontent.com` 获取，不消耗 GitHub API 配额（仅 tree 接口 1 次）。
 
 **MCP 协议端点：**
 

@@ -5,6 +5,7 @@
 
 pub mod analyzer;
 pub mod b64;
+pub mod deps;
 pub mod json;
 pub mod mcp;
 pub mod remote;

@@ -12,6 +12,7 @@
 //!     git-analyze-mcp --analyze --repo /path/to/repo
 
 use git_analyze_mcp::{analyzer, json, mcp};
+use git_analyze_mcp::json::Json;
 use std::env;
 
 fn print_help() {
@@ -48,6 +49,7 @@ fn main() {
     let mut view = "overview".to_string();
     let mut from_json: Option<String> = None;
     let mut all_views: Option<String> = None;
+    let mut deps_json: Option<String> = None;
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
@@ -70,6 +72,7 @@ fn main() {
             "--view" if i + 1 < args.len() => { view = args[i + 1].clone(); i += 2; }
             "--from-json" if i + 1 < args.len() => { from_json = Some(args[i + 1].clone()); i += 2; }
             "--all-views" if i + 1 < args.len() => { all_views = Some(args[i + 1].clone()); i += 2; }
+            "--deps-json" if i + 1 < args.len() => { deps_json = Some(args[i + 1].clone()); i += 2; }
             "--help" | "-h" => { print_help(); return; }
             other => {
                 eprintln!("unknown argument: {}", other);
@@ -95,7 +98,7 @@ fn main() {
         return;
     }
 
-    if gen_svg || from_json.is_some() || all_views.is_some() {
+    if gen_svg || from_json.is_some() || all_views.is_some() || deps_json.is_some() {
         // Obtain the analysis once: from a saved JSON file, or by analysing now.
         let value = if let Some(path) = from_json.as_deref() {
             match std::fs::read_to_string(path) {
@@ -111,6 +114,16 @@ fn main() {
                 Err(e) => { eprintln!("error: {}", e); std::process::exit(1); }
             }
         };
+
+        if let Some(path) = deps_json.as_deref() {
+            let deps = value.get("dependencies").cloned().unwrap_or(Json::Null);
+            if let Err(e) = std::fs::write(path, json::to_string(&deps)) {
+                eprintln!("error: cannot write {}: {}", path, e);
+                std::process::exit(1);
+            }
+            println!("wrote {}", path);
+            return;
+        }
 
         if let Some(dir) = all_views.as_deref() {
             if let Err(e) = std::fs::create_dir_all(dir) {

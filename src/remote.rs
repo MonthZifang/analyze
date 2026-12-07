@@ -411,7 +411,103 @@ pub fn analyze(url: &str, top_authors: usize, recent: usize, rev: Option<&str>) 
     ])).collect();
     obj = json::insert(obj, "hourly_activity", Json::Arr(hour_rows));
 
+    // ---- Dependency graph (opt-in via GIT_ANALYZE_DEPS=1 or scope var) ----
+    let scope = std::env::var("GIT_ANALYZE_DEPS_SCOPE").unwrap_or_else(|_| "std,bootstrap".to_string());
+    let want_deps = std::env::var("GIT_ANALYZE_DEPS").map(|v| v != "0").unwrap_or(true);
+    if want_deps && !scope.is_empty() {
+        if let Some(deps) = collect_dependencies(&owner, &repo, &branch, token_ref, &scope) {
+            obj = json::insert(obj, "dependencies", deps);
+        }
+    }
+
     Ok(obj)
+}
+
+/// Fetch a file's raw text via raw.githubusercontent.com (no API quota).
+fn raw_get(owner: &str, repo: &str, branch: &str, path: &str) -> Option<String> {
+    let url = format!(
+        "https://raw.githubusercontent.com/{}/{}/{}/{}",
+        owner, repo, branch, path
+    );
+    let out = Command::new("curl")
+        .arg("-sS").arg("-m").arg("20").arg("-L")
+        .arg("--retry").arg("2").arg("--http1.1")
+        .arg("-A").arg("git-analyze-mcp")
+        .arg(&url)
+        .output()
+        .ok()?;
+    if !out.status.success() || out.stdout.is_empty() {
+        return None;
+    }
+    Some(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// Build the dependency graph for a remote repository.
+///
+/// Scope is a comma-separated list of top-level directories (default
+/// `std,bootstrap`). Contents come from raw.githubusercontent.com so this
+/// costs one API call (the tree) regardless of how many files are parsed.
+pub fn collect_dependencies(
+    owner: &str,
+    repo: &str,
+    branch: &str,
+    token: Option<&str>,
+    scope: &str,
+) -> Option<Json> {
+    let tree = api_get(
+        &format!("/repos/{}/{}/git/trees/{}?recursive=1", owner, repo, branch),
+        token,
+    ).ok()?;
+    let entries = tree.get("tree")?.as_array()?;
+
+    let dirs: Vec<&str> = scope.split(',').map(|s| s.trim()).filter(|s| !s.is_empty()).collect();
+    let allowed_ext = ["qma", "py", "rs", "c", "h", "cpp", "hpp", "go", "js", "ts"];
+
+    let mut paths: Vec<String> = Vec::new();
+    for e in entries {
+        if e.get("type").and_then(|v| v.as_str()) != Some("blob") {
+            continue;
+        }
+        let path = match e.get("path").and_then(|v| v.as_str()) {
+            Some(p) => p,
+            None => continue,
+        };
+        if !dirs.iter().any(|d| path.starts_with(&format!("{}/", d))) {
+            continue;
+        }
+        let ext = path.rsplit('.').next().unwrap_or("");
+        if !allowed_ext.contains(&ext) {
+            continue;
+        }
+        paths.push(path.to_string());
+        if paths.len() >= 120 {
+            break;
+        }
+    }
+    if paths.is_empty() {
+        return None;
+    }
+
+    let mut files: Vec<(String, String)> = Vec::new();
+    for p in &paths {
+        if let Some(text) = raw_get(owner, repo, branch, p) {
+            if text.len() <= 300_000 {
+                files.push((p.clone(), text));
+            }
+        }
+    }
+    if files.is_empty() {
+        return None;
+    }
+
+    let graph = crate::deps::build(&files);
+    let mut out = match graph.to_json() {
+        Json::Obj(m) => m,
+        _ => return None,
+    };
+    out.insert("scope".to_string(), Json::str(scope));
+    out.insert("files_scanned".to_string(), Json::num(files.len() as i64));
+    Some(Json::Obj(out))
 }
 
 fn cut_str(input: &str, max: usize) -> String {

@@ -200,3 +200,38 @@ fn unknown_view_falls_back_to_overview() {
     let b = git_analyze_mcp::svg::render_view(&analysis, "overview");
     assert_eq!(a, b);
 }
+
+#[test]
+fn dependency_import_parsing() {
+    use git_analyze_mcp::deps;
+    let q = deps::parse_imports("std/httpc.qma", "// c\nimport std.str\nimport std.url\nfn x() {}\n");
+    assert_eq!(q, vec!["std.str".to_string(), "std.url".to_string()]);
+
+    let py = deps::parse_imports("pkg/a.py", "import os, sys\nfrom pkg.b import thing\n");
+    assert!(py.contains(&"os".to_string()));
+    assert!(py.contains(&"sys".to_string()));
+    assert!(py.contains(&"pkg.b".to_string()));
+
+    let c = deps::parse_imports("src/a.c", "#include \"b.h\"\n#include <stdio.h>\n");
+    assert_eq!(c, vec!["b.h".to_string()]);
+
+    let js = deps::parse_imports("web/a.js", "import x from './b.js';\n");
+    assert_eq!(js, vec!["./b.js".to_string()]);
+}
+
+#[test]
+fn dependency_graph_edges() {
+    use git_analyze_mcp::deps;
+    let files = vec![
+        ("std/core.qma".to_string(), "// core\n".to_string()),
+        ("std/mem.qma".to_string(), "import std.core\n".to_string()),
+        ("std/str.qma".to_string(), "import std.core\nimport std.mem\n".to_string()),
+        ("std/unused.qma".to_string(), "".to_string()),
+    ];
+    let g = deps::build(&files);
+    assert_eq!(g.nodes.len(), 4);
+    assert_eq!(g.edges.len(), 3, "mem->core, str->core, str->mem");
+    let json = deps::json_string_for_test(&g);
+    assert!(json.contains("\"nodes\""));
+    assert!(json.contains("\"edges\""));
+}

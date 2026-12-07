@@ -24,20 +24,22 @@ jobs:
           cargo run --quiet -- --analyze --repo https://github.com/MonthZifang/Quelmara --limit 10 > analysis.json
           test -s analysis.json || exit 1
           cargo run --quiet -- --all-views site/assets --from-json analysis.json
+          cargo run --quiet -- --deps-json site/assets/deps.json --from-json analysis.json
           fail=0
           for f in site/assets/*.svg; do
             if [ ! -s "$f" ]; then echo "EMPTY: $f"; fail=1; fi
             echo "$f: $(wc -c < "$f") bytes"
           done
+          test -s site/assets/deps.json || { echo "deps.json missing"; fail=1; }
           rm -f analysis.json
           exit $fail
       - name: Commit if changed
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add site/assets/*.svg
+          git add site/assets/*.svg site/assets/deps.json site/*.html
           if ! git diff --cached --quiet; then
-            git commit -m "chore: refresh report SVGs (scheduled)"
+            git commit -m "chore: refresh report SVGs and dependency graph (scheduled)"
             git push
           else
             echo "no changes"

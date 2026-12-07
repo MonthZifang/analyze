@@ -92,7 +92,9 @@ const out = $('out');
 const VIEWS = [
   ['overview','总览'], ['dashboard','数据看板'], ['users','提交用户'],
   ['leaderboard','提交榜'], ['contributors','贡献者'], ['commits','提交列表'],
-  ['daily','每日统计'], ['trend','更新趋势'], ['files','文件统计'], ['activity','活跃度']
+  ['daily','每日统计'], ['trend','更新趋势'], ['heatmap','热力图'],
+  ['weekday','星期分布'], ['hourly','时段分布'], ['cumulative','累计增长'],
+  ['summary','仓库摘要'], ['files','文件统计'], ['activity','活跃度']
 ];
 let currentView = 'overview';
 const BASE = location.origin + location.pathname.replace(/index\.html?$/, '');

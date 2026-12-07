@@ -337,12 +337,21 @@ pub fn analyze(url: &str, top_authors: usize, recent: usize, rev: Option<&str>) 
     };
     obj = json::insert(obj, "monthly_activity", Json::Arr(activity_rows));
 
-    // ---- Daily activity: fetch up to 100 commits (no per-commit detail) ----
-    let daily_url = format!("{}/commits?per_page=100{}", base, rev_param);
-    if let Ok(daily) = api_get(&daily_url, token_ref) {
-        let mut day_agg: BTreeMap<String, i64> = BTreeMap::new();
-        let mut day_author: BTreeMap<String, BTreeMap<String, i64>> = BTreeMap::new();
-        if let Some(arr) = daily.as_array() {
+    // ---- Daily activity: fetch up to 300 commits via pagination ----
+    let mut day_agg: BTreeMap<String, i64> = BTreeMap::new();
+    let mut day_author: BTreeMap<String, BTreeMap<String, i64>> = BTreeMap::new();
+    let mut weekday_agg: BTreeMap<i64, i64> = BTreeMap::new();  // 0=Sun..6=Sat
+    let mut hour_agg: BTreeMap<i64, i64> = BTreeMap::new();
+    for page in 1..=3 {
+        let daily_url = format!("{}/commits?per_page=100&page={}{}", base, page, rev_param);
+        let daily = match api_get(&daily_url, token_ref) {
+            Ok(v) => v,
+            Err(_) => break,
+        };
+        let empty: Vec<Json> = Vec::new();
+        let arr = daily.as_array().unwrap_or(&empty);
+        if arr.is_empty() { break; }
+        {
             for c in arr {
                 let cm = c.get("commit").unwrap_or(&Json::Null);
                 let au = cm.get("author").unwrap_or(&Json::Null);
@@ -353,6 +362,18 @@ pub fn analyze(url: &str, top_authors: usize, recent: usize, rev: Option<&str>) 
                     let who = cut_str(&s(au.get("name")), 20);
                     *day_author.entry(day.clone()).or_default()
                         .entry(who).or_insert(0) += 1;
+                    // weekday + hour from the same timestamp (UTC)
+                    if date.len() >= 19 {
+                        let y = date[0..4].parse::<i64>().unwrap_or(2026);
+                        let m = date[5..7].parse::<i64>().unwrap_or(1);
+                        let dd = date[8..10].parse::<i64>().unwrap_or(1);
+                        let hh = date[11..13].parse::<i64>().unwrap_or(12);
+                        let t = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];
+                        let yy = if m < 3 { y - 1 } else { y };
+                        let wd = (yy + yy/4 - yy/100 + yy/400 + t[(m-1) as usize] + dd) % 7;
+                        *weekday_agg.entry(wd).or_insert(0) += 1;
+                        *hour_agg.entry(hh).or_insert(0) += 1;
+                    }
                 }
             }
         }
@@ -375,6 +396,20 @@ pub fn analyze(url: &str, top_authors: usize, recent: usize, rev: Option<&str>) 
         };
         obj = json::insert(obj, "daily_activity", Json::Arr(daily_rows));
     }
+
+    // ---- Weekday & hourly distribution (from the paginated 300 commits) ----
+    let wd_names = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+    let weekday_rows: Vec<Json> = (0..7).map(|i| json::object(vec![
+        ("day", Json::str(wd_names[i as usize])),
+        ("commits", Json::num(*weekday_agg.get(&i).unwrap_or(&0))),
+    ])).collect();
+    obj = json::insert(obj, "weekday_activity", Json::Arr(weekday_rows));
+
+    let hour_rows: Vec<Json> = (0..24).map(|h| json::object(vec![
+        ("hour", Json::num(h)),
+        ("commits", Json::num(*hour_agg.get(&h).unwrap_or(&0))),
+    ])).collect();
+    obj = json::insert(obj, "hourly_activity", Json::Arr(hour_rows));
 
     Ok(obj)
 }

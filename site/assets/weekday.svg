@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="480" viewBox="0 0 960 480">
+<defs><style>
+  .bg { fill: #0d1117; }
+  .panel { fill: #161b22; stroke: #30363d; stroke-width: 1; }
+  .panel2 { fill: #1c2128; }
+  .bar { fill: #161b22; }
+  .h1 { fill: #e6edf3; font: bold 22px -apple-system, "Segoe UI", "Noto Sans SC", sans-serif; }
+  .h2 { fill: #58a6ff; font: bold 15px -apple-system, "Segoe UI", "Noto Sans SC", sans-serif; }
+  .body { fill: #e6edf3; font: 13px -apple-system, "Segoe UI", "Noto Sans SC", sans-serif; }
+  .meta { fill: #8b949e; font: 11px -apple-system, "Segoe UI", "Noto Sans SC", sans-serif; }
+  .rank { fill: #3fb950; font: bold 13px -apple-system, sans-serif; }
+  .num { fill: #e6edf3; font: 12px -apple-system, sans-serif; }
+  .hash { fill: #58a6ff; font: bold 12px monospace; }
+  .subject { fill: #e6edf3; font: bold 13px -apple-system, "Noto Sans SC", sans-serif; }
+  .file { fill: #c9d1d9; font: 12px monospace; }
+  .status { fill: #8b949e; font: 11px -apple-system, sans-serif; }
+  .add { fill: #3fb950; } .del { fill: #f85149; }
+  .blue { fill: #58a6ff; } .purple { fill: #bc8cff; } .yellow { fill: #e3b341; }
+  .big { fill: #e6edf3; font: bold 30px -apple-system, "Segoe UI", sans-serif; }
+  .biglabel { fill: #8b949e; font: 11px -apple-system, "Noto Sans SC", sans-serif; }
+  .rank1 { fill: #e3b341; } .rank2 { fill: #c9d1d9; } .rank3 { fill: #d29922; }
+</style></defs>
+<rect width="960" height="480" class="bg"/>
+<rect width="960" height="96" class="bar"/>
+<text x="40" y="40" class="h1">MonthZifang/Quelmara <tspan class="meta" font-size="12">/ 星期分布 Weekday</tspan></text>
+<text x="40" y="68" class="meta">提交总数 721 · 分支 master · 更新 2026-12-06 · git-analyze-mcp</text>
+<text x="40" y="118" class="h2">星期分布 (Weekday) · 哪天提交最多</text><rect x="80" y="288" width="80" height="132" rx="6" class="purple" opacity="0.85"/><text x="120" y="280" class="num" text-anchor="middle">36</text><text x="120" y="442" class="body" text-anchor="middle">Sun</text><rect x="200" y="302" width="80" height="118" rx="6" class="blue" opacity="0.85"/><text x="240" y="294" class="num" text-anchor="middle">32</text><text x="240" y="442" class="body" text-anchor="middle">Mon</text><rect x="320" y="284" width="80" height="136" rx="6" class="blue" opacity="0.85"/><text x="360" y="276" class="num" text-anchor="middle">37</text><text x="360" y="442" class="body" text-anchor="middle">Tue</text><rect x="440" y="180" width="80" height="240" rx="6" class="blue" opacity="0.85"/><text x="480" y="172" class="num" text-anchor="middle">65</text><text x="480" y="442" class="body" text-anchor="middle">Wed</text><rect x="560" y="217" width="80" height="203" rx="6" class="blue" opacity="0.85"/><text x="600" y="209" class="num" text-anchor="middle">55</text><text x="600" y="442" class="body" text-anchor="middle">Thu</text><rect x="680" y="280" width="80" height="140" rx="6" class="blue" opacity="0.85"/><text x="720" y="272" class="num" text-anchor="middle">38</text><text x="720" y="442" class="body" text-anchor="middle">Fri</text><rect x="800" y="284" width="80" height="136" rx="6" class="purple" opacity="0.85"/><text x="840" y="276" class="num" text-anchor="middle">37</text><text x="840" y="442" class="body" text-anchor="middle">Sat</text>
+</svg>

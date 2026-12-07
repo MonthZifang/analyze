@@ -149,3 +149,54 @@ fn url_decode_and_query() {
     assert_eq!(pairs[0], ("repo".into(), "/tmp/a b".into()));
     assert_eq!(pairs[1], ("recent".into(), "5".into()));
 }
+
+#[test]
+fn base64_roundtrip_known_vectors() {
+    use git_analyze_mcp::b64;
+    assert_eq!(b64::encode(b""), "");
+    assert_eq!(b64::encode(b"f"), "Zg==");
+    assert_eq!(b64::encode(b"fo"), "Zm8=");
+    assert_eq!(b64::encode(b"foo"), "Zm9v");
+    assert_eq!(b64::encode(b"foob"), "Zm9vYg==");
+    assert_eq!(b64::encode(b"fooba"), "Zm9vYmE=");
+    assert_eq!(b64::encode(b"foobar"), "Zm9vYmFy");
+}
+
+#[test]
+fn every_view_renders_valid_svg() {
+    // Build a small synthetic analysis so this test needs no network.
+    let analysis = git_analyze_mcp::json::parse(r#"{
+      "repo":"demo","name":"demo","branch":"main","total_commits":42,
+      "leaderboard":[{"rank":1,"name":"alice","commits":42}],
+      "recent_commits":[{"hash":"abc","short_hash":"abcdef1234","author":"alice",
+        "date":"2026-01-02T03:04:05Z","subject":"feat: demo","insertions":10,"deletions":2,
+        "files_changed":1,"files":[{"path":"a.rs","status":"M","status_label":"modified",
+        "additions":10,"deletions":2}]}],
+      "contributors":[{"login":"alice","contributions":42,"percent":100.0}],
+      "daily_activity":[{"date":"2026-01-01","commits":5,"top_author":"alice","authors":1},
+                        {"date":"2026-01-02","commits":7,"top_author":"alice","authors":1}],
+      "weekday_activity":[{"day":"Mon","commits":12}],
+      "hourly_activity":[{"hour":3,"commits":12}],
+      "monthly_activity":[{"month":"2026-01","commits":12}],
+      "commit_types":[{"type":"feat","count":1}],
+      "top_files":[{"path":"a.rs","changes":1,"additions":10,"deletions":2}]
+    }"#).unwrap();
+    let mut count = 0;
+    for view in git_analyze_mcp::svg::VIEWS {
+        let svg = git_analyze_mcp::svg::render_view(&analysis, view);
+        assert!(svg.starts_with("<svg"), "{} must start with <svg", view);
+        assert!(svg.trim_end().ends_with("</svg>"), "{} must close", view);
+        assert!(svg.contains("demo"), "{} must include repo name", view);
+        assert!(!svg.contains("NaN"), "{} must not contain NaN", view);
+        count += 1;
+    }
+    assert!(count >= 15, "expected at least 15 views, got {}", count);
+}
+
+#[test]
+fn unknown_view_falls_back_to_overview() {
+    let analysis = git_analyze_mcp::json::parse(r#"{"name":"x","total_commits":1}"#).unwrap();
+    let a = git_analyze_mcp::svg::render_view(&analysis, "does-not-exist");
+    let b = git_analyze_mcp::svg::render_view(&analysis, "overview");
+    assert_eq!(a, b);
+}

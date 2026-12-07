@@ -306,7 +306,7 @@ fn files_view(a: &Json) -> String {
 fn activity(a: &Json) -> String {
     let months = arr(a, "monthly_activity");
     let mut body = String::new();
-    body.push_str(&format!(r#"<text x="40" y="118" class="h2">提交活跃度 (Activity) · 按月统计（最近提交样本）</text>"#));
+    body.push_str(&format!(r#"<text x="40" y="118" class="h2">提交活跃度 (Activity) · 按月统计</text>"#));
     let max = months.iter().map(|m| n(m.get("commits"))).max().unwrap_or(1).max(1) as f64;
     let base_y = 400i32;
     let bar_w = if months.len() > 0 { (780 / months.len()) as i32 } else { 40 };
@@ -380,7 +380,7 @@ fn daily(a: &Json) -> String {
         v
     };
     let mut body = String::new();
-    body.push_str(&format!(r#"<text x="40" y="118" class="h2">每日提交统计 (Daily commits) · 最近 {} 天（样本）</text>"#, days.len()));
+    body.push_str(&format!(r#"<text x="40" y="118" class="h2">每日提交统计 (Daily commits) · 最近 {} 天</text>"#, days.len()));
     let ty = 138;
     body.push_str(&format!(r#"<rect x="40" y="{}" width="880" height="28" rx="4" class="panel2"/>"#, ty));
     body.push_str(&format!(r#"<text x="56" y="{}" class="meta">日期</text>"#, ty + 18));
@@ -408,7 +408,7 @@ fn daily(a: &Json) -> String {
 fn trend(a: &Json) -> String {
     let days: Vec<&Json> = arr(a, "daily_activity");
     let mut body = String::new();
-    body.push_str(&format!(r#"<text x="40" y="118" class="h2">更新趋势 (Trend) · 每日提交折线图（最近提交样本）</text>"#));
+    body.push_str(&format!(r#"<text x="40" y="118" class="h2">更新趋势 (Trend) · 每日提交折线图</text>"#));
     let base_y = 430i32;
     let left = 70i32;
     let right = 910i32;
@@ -451,7 +451,7 @@ fn trend(a: &Json) -> String {
     let total_days = days.len();
     let sum: i64 = days.iter().map(|d| n(d.get("commits"))).sum();
     let avg = if total_days > 0 { sum / total_days as i64 } else { 0 };
-    body.push_str(&format!(r#"<text x="40" y="{}" class="meta">样本 {} 天 · 合计 {} 次提交 · 日均 {} 次</text>"#, base_y + 52, total_days, sum, avg));
+    body.push_str(&format!(r#"<text x="40" y="{}" class="meta">统计 {} 天 · 合计 {} 次提交 · 日均 {} 次</text>"#, base_y + 52, total_days, sum, avg));
 
     // Contributor avatar strip (top contributors who drove the trend).
     let mut extra_h = 0i32;
@@ -478,10 +478,175 @@ fn trend(a: &Json) -> String {
     wrap(&body, base_y + 80 + extra_h, a, "更新趋势 Trend")
 }
 
+// ---------------------------------------------------------------------------
+// 11. Heatmap — GitHub-style contribution heatmap from daily activity
+// ---------------------------------------------------------------------------
+fn heatmap(a: &Json) -> String {
+    let days: Vec<&Json> = arr(a, "daily_activity");
+    let mut body = String::new();
+    body.push_str(&format!(r#"<text x="40" y="118" class="h2">贡献热力图 (Contribution Heatmap) · 每日提交</text>"#));
+    let cell = 22i32;
+    let gap = 4i32;
+    let cols = 26i32;
+    let start_x = 50i32;
+    let start_y = 150i32;
+    // Draw last N days in a grid (Wikipedia-style, grouped by week).
+    let recent: Vec<&Json> = days.iter().rev().take((cols * 7) as usize).cloned().collect();
+    let max = recent.iter().map(|d| n(d.get("commits"))).max().unwrap_or(1).max(1);
+    for (i, d) in recent.iter().enumerate() {
+        let col = (i / 7) as i32;
+        let row = (i % 7) as i32;
+        let x = start_x + col * (cell + gap);
+        let y = start_y + row * (cell + gap);
+        let cnt = n(d.get("commits"));
+        let intensity = (cnt as f64 / max as f64).min(1.0);
+        let fill = if cnt == 0 { "#161b22" }
+            else if intensity < 0.25 { "#0e4429" }
+            else if intensity < 0.5 { "#006d32" }
+            else if intensity < 0.75 { "#26a641" }
+            else { "#39d353" };
+        body.push_str(&format!(r##"<rect x="{}" y="{}" width="{}" height="{}" rx="4" fill="{}" stroke="#30363d"/>"##, x, y, cell, cell, fill));
+    }
+    // Legend
+    let ly = start_y + 7 * (cell + gap) + 20;
+    body.push_str(&format!(r#"<text x="50" y="{}" class="meta">少</text>"#, ly + 12));
+    for (i, fill) in ["#161b22","#0e4429","#006d32","#26a641","#39d353"].iter().enumerate() {
+        body.push_str(&format!(r##"<rect x="{}" y="{}" width="16" height="16" rx="3" fill="{}"/>"##, 70 + (i as i32)*20, ly, fill));
+    }
+    body.push_str(&format!(r#"<text x="180" y="{}" class="meta">多</text>"#, ly + 12));
+    body.push_str(&format!(r#"<text x="50" y="{}" class="meta">最近 {} 天 · 峰值 {} 次/天</text>"#, ly + 38, recent.len(), max));
+    wrap(&body, ly + 60, a, "热力图 Heatmap")
+}
+
+// ---------------------------------------------------------------------------
+// 12. Weekday — commits by day of week (bar chart)
+// ---------------------------------------------------------------------------
+fn weekday(a: &Json) -> String {
+    let rows = arr(a, "weekday_activity");
+    let mut body = String::new();
+    body.push_str(&format!(r#"<text x="40" y="118" class="h2">星期分布 (Weekday) · 哪天提交最多</text>"#));
+    let max = rows.iter().map(|r| n(r.get("commits"))).max().unwrap_or(1).max(1);
+    let base_y = 420i32;
+    let bw = 80i32;
+    for (i, r) in rows.iter().enumerate() {
+        let x = 80 + (i as i32) * 120;
+        let cnt = n(r.get("commits"));
+        let h = ((cnt as f64 / max as f64) * 240.0) as i32;
+        body.push_str(&format!(r#"<rect x="{}" y="{}" width="{}" height="{}" rx="6" class="{}" opacity="0.85"/>"#,
+            x, base_y - h, bw, h.max(3), if i == 0 || i == 6 { "purple" } else { "blue" }));
+        body.push_str(&format!(r#"<text x="{}" y="{}" class="num" text-anchor="middle">{}</text>"#, x + bw/2, base_y - h - 8, cnt));
+        body.push_str(&format!(r#"<text x="{}" y="{}" class="body" text-anchor="middle">{}</text>"#, x + bw/2, base_y + 22, esc(&cut(&s(r.get("day")), 4))));
+    }
+    wrap(&body, base_y + 60, a, "星期分布 Weekday")
+}
+
+// ---------------------------------------------------------------------------
+// 13. Hourly — commits by hour of day
+// ---------------------------------------------------------------------------
+fn hourly(a: &Json) -> String {
+    let rows = arr(a, "hourly_activity");
+    let mut body = String::new();
+    body.push_str(&format!(r#"<text x="40" y="118" class="h2">时段分布 (Hourly) · 一天中何时提交</text>"#));
+    let max = rows.iter().map(|r| n(r.get("commits"))).max().unwrap_or(1).max(1);
+    let base_y = 400i32;
+    let bw = 32i32;
+    for r in &rows {
+        let h = n(r.get("hour"));
+        let cnt = n(r.get("commits"));
+        let x = 50 + (h as i32) * 37;
+        let bh = ((cnt as f64 / max as f64) * 220.0) as i32;
+        body.push_str(&format!(r#"<rect x="{}" y="{}" width="{}" height="{}" rx="3" class="blue" opacity="0.85"/>"#, x, base_y - bh, bw, bh.max(2)));
+        if h % 3 == 0 {
+            body.push_str(&format!(r#"<text x="{}" y="{}" class="meta" text-anchor="middle">{}</text>"#, x + bw/2, base_y + 18, h));
+        }
+    }
+    body.push_str(&format!(r#"<text x="50" y="{}" class="meta">小时（UTC）</text>"#, base_y + 40));
+    wrap(&body, base_y + 60, a, "时段分布 Hourly")
+}
+
+// ---------------------------------------------------------------------------
+// 14. Cumulative — cumulative commit line (growth curve)
+// ---------------------------------------------------------------------------
+fn cumulative(a: &Json) -> String {
+    let days: Vec<&Json> = arr(a, "daily_activity");
+    let mut body = String::new();
+    body.push_str(&format!(r#"<text x="40" y="118" class="h2">累计增长 (Cumulative) · 提交总量曲线</text>"#));
+    let base_y = 430i32;
+    let left = 70i32;
+    let right = 910i32;
+    if !days.is_empty() {
+        let mut cum = 0i64;
+        let mut pts: Vec<(i32,i32)> = Vec::new();
+        let totals: Vec<i64> = days.iter().map(|d| { cum += n(d.get("commits")); cum }).collect();
+        let max = *totals.last().unwrap_or(&1).max(&1) as f64;
+        let step = (right - left) / (days.len().max(2) - 1) as i32;
+        for (i, t) in totals.iter().enumerate() {
+            let x = left + (i as i32) * step;
+            let y = base_y - ((*t as f64 / max) * 340.0) as i32;
+            pts.push((x, y));
+        }
+        let poly = pts.iter().map(|(x,y)| format!("{},{}",x,y)).collect::<Vec<_>>().join(" ");
+        body.push_str(&format!(r##"<polygon points="{} {} {}" class="purple" opacity="0.18"/>"##,
+            poly, format!("{},{}", right, base_y), format!("{},{}", left, base_y)));
+        body.push_str(&format!(r##"<polyline points="{}" fill="none" stroke="#bc8cff" stroke-width="2.5"/>"##, poly));
+        for (x,y) in &pts { body.push_str(&format!(r#"<circle cx="{}" cy="{}" r="3" class="purple"/>"#, x,y)); }
+        // labels
+        let label_every = (days.len() / 6).max(1);
+        for (i,d) in days.iter().enumerate() {
+            if i % label_every == 0 || i == days.len()-1 {
+                let x = left + (i as i32)*step;
+                body.push_str(&format!(r#"<text x="{}" y="{}" class="meta" text-anchor="middle">{}</text>"#, x, base_y+20, esc(&cut(&s(d.get("date")),10))));
+            }
+        }
+        body.push_str(&format!(r#"<text x="40" y="{}" class="meta">最终累计 {} 次提交 · 增长曲线</text>"#, base_y+50, cum));
+    }
+    wrap(&body, base_y + 80, a, "累计增长 Cumulative")
+}
+
+// ---------------------------------------------------------------------------
+// 15. Summary — compact digest card
+// ---------------------------------------------------------------------------
+fn summary(a: &Json) -> String {
+    let total = n(a.get("total_commits"));
+    let days: Vec<&Json> = arr(a, "daily_activity");
+    let peak = days.iter().max_by_key(|d| n(d.get("commits")));
+    let users = arr(a, "contributors");
+    let top_user = users.first();
+    let mut body = String::new();
+    body.push_str(&format!(r#"<text x="40" y="118" class="h2">仓库摘要 (Summary)</text>"#));
+    let cards = vec![
+        ("提交总数", total.to_string(), "big"),
+        ("贡献者", users.len().to_string(), "purple"),
+        ("统计天数", days.len().to_string(), "blue"),
+        ("单日峰值", peak.map(|d| n(d.get("commits")).to_string()).unwrap_or_default(), "yellow"),
+    ];
+    for (i,(label,value,cls)) in cards.iter().enumerate() {
+        let x = 40 + (i as i32)*225;
+        body.push_str(&format!(r#"<rect x="{}" y="140" width="210" height="96" rx="10" class="panel"/>"#,x));
+        body.push_str(&format!(r#"<text x="{}" y="190" class="big {}" text-anchor="middle">{}</text>"#,x+105,cls,value));
+        body.push_str(&format!(r#"<text x="{}" y="220" class="biglabel" text-anchor="middle">{}</text>"#,x+105,label));
+    }
+    let mut ly = 270i32;
+    let lines = vec![
+        format!("仓库：{}", name_of(a)),
+        format!("默认分支：{}", s(a.get("branch"))),
+        format!("最活跃贡献者：{}（{} 次提交）", top_user.map(|u| s(u.get("login"))).unwrap_or_default(), top_user.map(|u| n(u.get("contributions"))).unwrap_or(0)),
+        format!("峰值日：{}（{} 次提交）", peak.map(|d| s(d.get("date"))).unwrap_or_default(), peak.map(|d| n(d.get("commits"))).unwrap_or(0)),
+        format!("新增行：+{} · 删除行：-{}", n(a.get("total_insertions")), n(a.get("total_deletions"))),
+    ];
+    body.push_str(&format!(r#"<rect x="40" y="{}" width="880" height="{}" rx="8" class="panel"/>"#,ly, lines.len() as i32 * 30 + 20));
+    for line in lines {
+        ly += 28;
+        body.push_str(&format!(r#"<text x="60" y="{}" class="body">{}</text>"#,ly, esc(&cut(&line, 70))));
+    }
+    wrap(&body, ly + 40, a, "仓库摘要 Summary")
+}
+
 /// Available view names.
 pub const VIEWS: &[&str] = &[
     "overview", "dashboard", "leaderboard", "contributors", "commits",
-    "files", "activity", "users", "daily", "trend",
+    "files", "activity", "users", "daily", "trend", "heatmap", "weekday",
+    "hourly", "cumulative", "summary",
 ];
 
 /// Dispatch to a named view; unknown names fall back to overview.
@@ -496,6 +661,11 @@ pub fn render_view(a: &Json, view: &str) -> String {
         "users" => users(a),
         "daily" => daily(a),
         "trend" => trend(a),
+        "heatmap" => heatmap(a),
+        "weekday" => weekday(a),
+        "hourly" => hourly(a),
+        "cumulative" => cumulative(a),
+        "summary" => summary(a),
         _ => overview(a),
     }
 }

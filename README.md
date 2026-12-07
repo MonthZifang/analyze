@@ -1,6 +1,6 @@
 # git-analyze-mcp
 
-## 📊 报告图片（7 种样式，自动定时刷新）
+## 📊 报告图片（15 种样式，自动定时刷新）
 
 > 以下 SVG 图片均由 Rust 生成，可直接在 GitHub Markdown 中用 `![](...)` 内联渲染。
 > `.github/workflows/report.yml` 每 6 小时自动刷新。
@@ -13,21 +13,41 @@
 
 ![提交用户](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/users.svg)
 
-**每日统计 Daily** — 每天更新了多少提交、最活跃用户、贡献者数：
-
-![每日统计](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/daily.svg)
-
-**更新趋势 Trend** — 每日提交折线趋势图（含日均）：
-
-![更新趋势](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/trend.svg)
-
 **提交榜 Leaderboard** — 作者提交数排名（带奖牌与条形图）：
 
 ![提交榜](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/leaderboard.svg)
 
-**贡献者列表 Contributors** — 用户列表与贡献占比：
+**贡献者列表 Contributors** — 头像 + 用户名 + 贡献占比：
 
 ![贡献者列表](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/contributors.svg)
+
+**更新趋势 Trend** — 每日提交折线趋势图 + 主要贡献者头像：
+
+![更新趋势](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/trend.svg)
+
+**每日统计 Daily** — 每天提交数、最活跃用户、贡献者数：
+
+![每日统计](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/daily.svg)
+
+**贡献热力图 Heatmap** — GitHub 风格日历热力图：
+
+![热力图](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/heatmap.svg)
+
+**星期分布 Weekday** — 一周中哪天提交最多：
+
+![星期分布](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/weekday.svg)
+
+**时段分布 Hourly** — 一天中什么时间提交：
+
+![时段分布](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/hourly.svg)
+
+**累计增长 Cumulative** — 提交总量增长曲线：
+
+![累计增长](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/cumulative.svg)
+
+**仓库摘要 Summary** — 关键指标一屏概览：
+
+![仓库摘要](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/summary.svg)
 
 **提交记录 Commits** — 最近提交列表（标题/作者/增删行/文件数）：
 
@@ -45,7 +65,7 @@
 
 ![总览](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/overview.svg)
 
-在线交互版（可切换样式）：https://monthzifang.github.io/analyze/
+在线交互版（可切换全部 15 种样式）：https://monthzifang.github.io/analyze/
 
 一个用 **纯 Rust**（零第三方依赖）编写的 Git 仓库分析工具，通过 MCP（Model Context Protocol）对外暴露工具。 calling 这个链接 / 调用工具即可分析本地仓库或 GitHub 在线仓库（如 `https://github.com/MonthZifang/Quelmara`）的：
 
@@ -108,22 +128,37 @@ GitHub URL（`https://github.com/owner/repo`、`git@github.com:owner/repo.git`�
 
 ### SVG 图片样式
 
-`/svg` 端点和 `--svg` 命令支持 7 种样式，通过 `view` 参数切换：
+`/svg` 端点和 `--svg` 命令支持 15 种样式，通过 `view` 参数切换：
 
 | view | 说明 |
 | --- | --- |
 | `overview` | 总览：提交榜 + 最近提交的文件变更 |
-| `dashboard` | 数据看板：KPI 卡片（提交/贡献者/增删行/体积）+ 提交类型分布 |
+| `dashboard` | 数据看板：KPI 卡片 + 提交类型分布 |
+| `users` | 提交用户表：带头像，按提交数排序 |
 | `leaderboard` | 提交榜：作者排名 + 条形图 |
-| `contributors` | 贡献者列表：用户名与贡献占比 |
+| `contributors` | 贡献者列表：头像 + 贡献占比 |
 | `commits` | 提交记录：最近提交列表 |
+| `daily` | 每日统计：每天提交数 / 最活跃用户 |
+| `trend` | 更新趋势：每日提交折线图 + 主要贡献者 |
+| `heatmap` | 贡献热力图：GitHub 风格日历图 |
+| `weekday` | 星期分布：一周中哪天最活跃 |
+| `hourly` | 时段分布：一天中何时提交 |
+| `cumulative` | 累计增长：提交总量曲线 |
+| `summary` | 仓库摘要：关键指标概览 |
 | `files` | 文件统计：改动最多的文件 |
 | `activity` | 活跃度：按月提交柱状图 |
 
 示例：
 ```
+# HTTP
 http://192.168.0.120:8765/svg?repo=https://github.com/MonthZifang/Quelmara&view=dashboard&recent=10
-git-analyze-mcp --svg --repo https://github.com/MonthZifang/Quelmara --view activity --recent 10
+
+# CLI：渲染单个视图
+git-analyze-mcp --svg --repo https://github.com/MonthZifang/Quelmara --view trend
+
+# CLI：一次分析、批量渲染全部视图（省 API 调用）
+git-analyze-mcp --analyze --repo https://github.com/MonthZifang/Quelmara --limit 10 > analysis.json
+git-analyze-mcp --all-views site/assets --from-json analysis.json
 ```
 
 **MCP 协议端点：**

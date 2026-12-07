@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="460" viewBox="0 0 960 460">
+<defs><style>
+  .bg { fill: #0d1117; }
+  .panel { fill: #161b22; stroke: #30363d; stroke-width: 1; }
+  .panel2 { fill: #1c2128; }
+  .bar { fill: #161b22; }
+  .h1 { fill: #e6edf3; font: bold 22px -apple-system, "Segoe UI", "Noto Sans SC", sans-serif; }
+  .h2 { fill: #58a6ff; font: bold 15px -apple-system, "Segoe UI", "Noto Sans SC", sans-serif; }
+  .body { fill: #e6edf3; font: 13px -apple-system, "Segoe UI", "Noto Sans SC", sans-serif; }
+  .meta { fill: #8b949e; font: 11px -apple-system, "Segoe UI", "Noto Sans SC", sans-serif; }
+  .rank { fill: #3fb950; font: bold 13px -apple-system, sans-serif; }
+  .num { fill: #e6edf3; font: 12px -apple-system, sans-serif; }
+  .hash { fill: #58a6ff; font: bold 12px monospace; }
+  .subject { fill: #e6edf3; font: bold 13px -apple-system, "Noto Sans SC", sans-serif; }
+  .file { fill: #c9d1d9; font: 12px monospace; }
+  .status { fill: #8b949e; font: 11px -apple-system, sans-serif; }
+  .add { fill: #3fb950; } .del { fill: #f85149; }
+  .blue { fill: #58a6ff; } .purple { fill: #bc8cff; } .yellow { fill: #e3b341; }
+  .big { fill: #e6edf3; font: bold 30px -apple-system, "Segoe UI", sans-serif; }
+  .biglabel { fill: #8b949e; font: 11px -apple-system, "Noto Sans SC", sans-serif; }
+  .rank1 { fill: #e3b341; } .rank2 { fill: #c9d1d9; } .rank3 { fill: #d29922; }
+</style></defs>
+<rect width="960" height="460" class="bg"/>
+<rect width="960" height="96" class="bar"/>
+<text x="40" y="40" class="h1">MonthZifang/Quelmara <tspan class="meta" font-size="12">/ 时段分布 Hourly</tspan></text>
+<text x="40" y="68" class="meta">提交总数 721 · 分支 master · 更新 2026-12-06 · git-analyze-mcp</text>
+<text x="40" y="118" class="h2">时段分布 (Hourly) · 一天中何时提交</text><rect x="50" y="345" width="32" height="55" rx="3" class="blue" opacity="0.85"/><text x="66" y="418" class="meta" text-anchor="middle">0</text><rect x="87" y="345" width="32" height="55" rx="3" class="blue" opacity="0.85"/><rect x="124" y="355" width="32" height="45" rx="3" class="blue" opacity="0.85"/><rect x="161" y="373" width="32" height="27" rx="3" class="blue" opacity="0.85"/><text x="177" y="418" class="meta" text-anchor="middle">3</text><rect x="198" y="345" width="32" height="55" rx="3" class="blue" opacity="0.85"/><rect x="235" y="355" width="32" height="45" rx="3" class="blue" opacity="0.85"/><rect x="272" y="336" width="32" height="64" rx="3" class="blue" opacity="0.85"/><text x="288" y="418" class="meta" text-anchor="middle">6</text><rect x="309" y="254" width="32" height="146" rx="3" class="blue" opacity="0.85"/><rect x="346" y="309" width="32" height="91" rx="3" class="blue" opacity="0.85"/><rect x="383" y="318" width="32" height="82" rx="3" class="blue" opacity="0.85"/><text x="399" y="418" class="meta" text-anchor="middle">9</text><rect x="420" y="263" width="32" height="137" rx="3" class="blue" opacity="0.85"/><rect x="457" y="180" width="32" height="220" rx="3" class="blue" opacity="0.85"/><rect x="494" y="235" width="32" height="165" rx="3" class="blue" opacity="0.85"/><text x="510" y="418" class="meta" text-anchor="middle">12</text><rect x="531" y="217" width="32" height="183" rx="3" class="blue" opacity="0.85"/><rect x="568" y="300" width="32" height="100" rx="3" class="blue" opacity="0.85"/><rect x="605" y="226" width="32" height="174" rx="3" class="blue" opacity="0.85"/><text x="621" y="418" class="meta" text-anchor="middle">15</text><rect x="642" y="208" width="32" height="192" rx="3" class="blue" opacity="0.85"/><rect x="679" y="199" width="32" height="201" rx="3" class="blue" opacity="0.85"/><rect x="716" y="272" width="32" height="128" rx="3" class="blue" opacity="0.85"/><text x="732" y="418" class="meta" text-anchor="middle">18</text><rect x="753" y="217" width="32" height="183" rx="3" class="blue" opacity="0.85"/><rect x="790" y="327" width="32" height="73" rx="3" class="blue" opacity="0.85"/><rect x="827" y="336" width="32" height="64" rx="3" class="blue" opacity="0.85"/><text x="843" y="418" class="meta" text-anchor="middle">21</text><rect x="864" y="245" width="32" height="155" rx="3" class="blue" opacity="0.85"/><rect x="901" y="300" width="32" height="100" rx="3" class="blue" opacity="0.85"/><text x="50" y="440" class="meta">小时（UTC）</text>
+</svg>

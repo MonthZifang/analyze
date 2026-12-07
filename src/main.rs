@@ -26,7 +26,12 @@ fn print_help() {
     println!("  git-analyze-mcp --commits [--repo DIR] [--limit N]");
     println!("  git-analyze-mcp --site                          Generate static GitHub Pages site");
     println!("  git-analyze-mcp --svg --repo URL [--recent N] [--view V]");
-    println!("                                           SVG views: overview|dashboard|leaderboard|contributors|commits|files|activity");
+    println!("  git-analyze-mcp --svg --all-views DIR [--repo URL]");
+    println!("                                           Render every view into DIR (one API analysis)");
+    println!("  git-analyze-mcp --svg --from-json FILE --view V");
+    println!("                                           Render a view from a saved analysis JSON");
+    println!();
+    println!("  Views: {}", git_analyze_mcp::svg::VIEWS.join("|"));
     println!("  git-analyze-mcp --help");
 }
 
@@ -41,6 +46,8 @@ fn main() {
     let mut gen_site = false;
     let mut gen_svg = false;
     let mut view = "overview".to_string();
+    let mut from_json: Option<String> = None;
+    let mut all_views: Option<String> = None;
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
@@ -61,6 +68,8 @@ fn main() {
             "--site" => { gen_site = true; i += 1; }
             "--svg" => { gen_svg = true; i += 1; }
             "--view" if i + 1 < args.len() => { view = args[i + 1].clone(); i += 2; }
+            "--from-json" if i + 1 < args.len() => { from_json = Some(args[i + 1].clone()); i += 2; }
+            "--all-views" if i + 1 < args.len() => { all_views = Some(args[i + 1].clone()); i += 2; }
             "--help" | "-h" => { print_help(); return; }
             other => {
                 eprintln!("unknown argument: {}", other);
@@ -86,11 +95,41 @@ fn main() {
         return;
     }
 
-    if gen_svg {
-        match git_analyze_mcp::analyze_any(repo.as_deref(), 10, limit.min(20), None, None, None) {
-            Ok(value) => println!("{}", git_analyze_mcp::svg::render_view(&value, &view)),
-            Err(e) => { eprintln!("error: {}", e); std::process::exit(1); }
+    if gen_svg || from_json.is_some() || all_views.is_some() {
+        // Obtain the analysis once: from a saved JSON file, or by analysing now.
+        let value = if let Some(path) = from_json.as_deref() {
+            match std::fs::read_to_string(path) {
+                Ok(text) => match json::parse(&text) {
+                    Ok(v) => v,
+                    Err(e) => { eprintln!("error: invalid JSON in {}: {}", path, e); std::process::exit(1); }
+                },
+                Err(e) => { eprintln!("error: cannot read {}: {}", path, e); std::process::exit(1); }
+            }
+        } else {
+            match git_analyze_mcp::analyze_any(repo.as_deref(), 10, limit.min(20), None, None, None) {
+                Ok(v) => v,
+                Err(e) => { eprintln!("error: {}", e); std::process::exit(1); }
+            }
+        };
+
+        if let Some(dir) = all_views.as_deref() {
+            if let Err(e) = std::fs::create_dir_all(dir) {
+                eprintln!("error: cannot create {}: {}", dir, e);
+                std::process::exit(1);
+            }
+            for name in git_analyze_mcp::svg::VIEWS {
+                let svg = git_analyze_mcp::svg::render_view(&value, name);
+                let path = std::path::Path::new(dir).join(format!("{}.svg", name));
+                if let Err(e) = std::fs::write(&path, svg) {
+                    eprintln!("error: cannot write {}: {}", path.display(), e);
+                    std::process::exit(1);
+                }
+                println!("wrote {}", path.display());
+            }
+            return;
         }
+
+        println!("{}", git_analyze_mcp::svg::render_view(&value, &view));
         return;
     }
 

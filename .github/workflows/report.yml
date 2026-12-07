@@ -20,11 +20,17 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          for v in overview dashboard users leaderboard contributors commits daily trend files activity; do
-            cargo run --quiet -- --svg --repo https://github.com/MonthZifang/Quelmara --limit 10 --view "$v" > "site/assets/$v.svg"
-            test -s "site/assets/$v.svg" || exit 1
-            echo "$v: $(wc -c < site/assets/$v.svg) bytes"
+          # One analysis, then render every view from it (saves API calls).
+          cargo run --quiet -- --analyze --repo https://github.com/MonthZifang/Quelmara --limit 10 > analysis.json
+          test -s analysis.json || exit 1
+          cargo run --quiet -- --all-views site/assets --from-json analysis.json
+          fail=0
+          for f in site/assets/*.svg; do
+            if [ ! -s "$f" ]; then echo "EMPTY: $f"; fail=1; fi
+            echo "$f: $(wc -c < "$f") bytes"
           done
+          rm -f analysis.json
+          exit $fail
       - name: Commit if changed
         run: |
           git config user.name "github-actions[bot]"

@@ -23,6 +23,6 @@
 <rect width="960" height="230" class="bg"/>
 <rect width="960" height="96" class="bar"/>
 <text x="40" y="40" class="h1">MonthZifang/Quelmara <tspan class="meta" font-size="12">/ 提交榜 Leaderboard</tspan></text>
-<text x="40" y="68" class="meta">提交总数 722 · 分支 master · 更新 2026-12-07 · git-analyze-mcp</text>
-<text x="40" y="118" class="h2">提交排行榜 (Leaderboard) — 按提交数排序</text><text x="48" y="166" class="rank1">#1 🥇</text><text x="120" y="166" class="body">MonthZifang</text><rect x="300" y="152" width="560" height="20" rx="4" class="yellow" opacity="0.8"/><text x="868" y="166" class="num">722</text>
+<text x="40" y="68" class="meta">提交总数 724 · 分支 master · 更新 2026-12-07 · git-analyze-mcp</text>
+<text x="40" y="118" class="h2">提交排行榜 (Leaderboard) — 按提交数排序</text><text x="48" y="166" class="rank1">#1 🥇</text><text x="120" y="166" class="body">MonthZifang</text><rect x="300" y="152" width="560" height="20" rx="4" class="yellow" opacity="0.8"/><text x="868" y="166" class="num">724</text>
 </svg>

@@ -18,6 +18,10 @@
     padding:6px 10px; font-size:12px; cursor:pointer; }
   button:hover { border-color:var(--accent); }
   button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  #bar input, #bar select { background:var(--panel); color:var(--fg); border:1px solid var(--border);
+    border-radius:6px; padding:6px 9px; font-size:12px; font-family:inherit; outline:none; }
+  #bar input { width:180px; }
+  #bar input:focus, #bar select:focus { border-color:var(--accent); }
   canvas { display:block; width:100%; height:100%; cursor:grab; touch-action:none; }
   canvas.grabbing { cursor:grabbing; }
   #tip { position:fixed; pointer-events:none; background:#1c2128; border:1px solid var(--border);
@@ -35,6 +39,8 @@
 <div id="bar">
   <h1>依赖图</h1>
   <span class="meta" id="stats">加载中…</span>
+  <input id="search" placeholder="搜索模块…" autocomplete="off">
+  <select id="kind"><option value="">全部</option><option value="up">被依赖最多</option><option value="down">依赖最多</option></select>
   <span class="spacer"></span>
   <button id="btnLabels" class="on">标签</button>
   <button id="btnPause">暂停</button>
@@ -56,6 +62,31 @@ let nodes = [], edges = [], w = 0, h = 0, dpr = 1;
 let showLabels = true, paused = false;
 let view = { x: 0, y: 0, k: 1 };
 let hover = null, dragNode = null, panning = false, last = { x: 0, y: 0 };
+let query = '', sortKind = '';
+let selected = null;   // node whose upstream/downstream chain is highlighted
+function matches(n) {
+  if (!query) return true;
+  const q = query.toLowerCase();
+  return n.name.toLowerCase().includes(q) || n.path.toLowerCase().includes(q);
+}
+// Ancestors (dependencies) and descendants (dependents) of a node, BFS.
+function chainOf(root, forward) {
+  const seen = new Set([root]);
+  let frontier = [root];
+  while (frontier.length) {
+    const next = [];
+    for (const n of frontier) {
+      for (const e of edges) {
+        const from = nodes[e.source], to = nodes[e.target];
+        if (forward && from === n && !seen.has(to)) { seen.add(to); next.push(to); }
+        if (!forward && to === n && !seen.has(from)) { seen.add(from); next.push(from); }
+      }
+    }
+    frontier = next;
+  }
+  seen.delete(root);
+  return seen;
+}
 
 function resize() {
   dpr = window.devicePixelRatio || 1;
@@ -65,10 +96,16 @@ function resize() {
 }
 window.addEventListener('resize', resize);
 
+// Stable per-group color: groups sorted by name take distinct palette slots, so
+// two groups never collide until there are more groups than palette entries.
+const GROUP_COLOR = new Map();
+function assignGroupColors() {
+  GROUP_COLOR.clear();
+  const groups = [...new Set(nodes.map(n => n.group || 'other'))].sort();
+  groups.forEach((g, i) => GROUP_COLOR.set(g, PALETTE[i % PALETTE.length]));
+}
 function colorOf(g) {
-  let hash = 0;
-  for (let i = 0; i < g.length; i++) hash = (hash * 31 + g.charCodeAt(i)) >>> 0;
-  return PALETTE[hash % PALETTE.length];
+  return GROUP_COLOR.get(g) || PALETTE[0];
 }
 
 function toWorld(sx, sy) { return { x: (sx - view.x) / view.k, y: (sy - view.y) / view.k }; }
@@ -129,6 +166,12 @@ function step() {
   }
 }
 
+let upChain = new Set(), downChain = new Set();
+function recomputeChains() {
+  if (!selected) { upChain = new Set(); downChain = new Set(); return; }
+  upChain = chainOf(selected, true);
+  downChain = chainOf(selected, false);
+}
 function draw() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
@@ -136,32 +179,63 @@ function draw() {
   ctx.translate(view.x, view.y);
   ctx.scale(view.k, view.k);
 
+  const focus = selected || hover;
   const near = new Set();
-  if (hover) {
-    near.add(hover);
+  if (focus) {
+    near.add(focus);
     for (const e of edges) {
-      if (nodes[e.source] === hover) near.add(nodes[e.target]);
-      if (nodes[e.target] === hover) near.add(nodes[e.source]);
+      if (nodes[e.source] === focus) near.add(nodes[e.target]);
+      if (nodes[e.target] === focus) near.add(nodes[e.source]);
     }
   }
+  const chainLit = (n) => selected && (n === selected || upChain.has(n) || downChain.has(n));
 
   ctx.lineWidth = 1 / view.k;
   for (const e of edges) {
     const a = nodes[e.source], b = nodes[e.target];
     if (!a || !b) continue;
-    const lit = hover && (a === hover || b === hover);
-    ctx.strokeStyle = lit ? 'rgba(88,166,255,.9)' : 'rgba(88,166,255,.22)';
+    let stroke = 'rgba(88,166,255,.22)';
+    if (selected) {
+      const onUp = (a === selected && upChain.has(b)) || (b === selected && upChain.has(a)) ||
+                   (upChain.has(a) && upChain.has(b));
+      const onDown = (a === selected && downChain.has(b)) || (b === selected && downChain.has(a)) ||
+                     (downChain.has(a) && downChain.has(b));
+      if (onUp) stroke = 'rgba(63,185,80,.85)';        // dependencies: green
+      else if (onDown) stroke = 'rgba(240,136,62,.85)'; // dependents: orange
+      else if (a === selected || b === selected) stroke = 'rgba(88,166,255,.9)';
+      else stroke = 'rgba(88,166,255,.10)';
+    } else if (focus && (a === focus || b === focus)) {
+      stroke = 'rgba(88,166,255,.9)';
+    }
+    ctx.strokeStyle = stroke;
     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
   }
 
   for (const n of nodes) {
-    const dim = hover && !near.has(n);
-    ctx.beginPath();
-    ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
-    ctx.fillStyle = dim ? 'rgba(110,118,129,.35)' : colorOf(n.group);
-    ctx.fill();
-    if (n === hover) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2 / view.k; ctx.stroke(); }
-    if (showLabels && (view.k > 0.75 || n.imported_by >= 3)) {
+    const hit = matches(n);
+    const related = focus ? near.has(n) : true;
+    let dim = !hit || (focus && !related);
+    if (selected) dim = !chainLit(n) && n !== selected;
+    if (!query) {
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+      ctx.fillStyle = dim ? 'rgba(110,118,129,.35)' : colorOf(n.group);
+      ctx.fill();
+    } else if (hit) {
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, n.r + 2 / view.k, 0, Math.PI * 2);
+      ctx.fillStyle = colorOf(n.group);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(230,237,243,.85)'; ctx.lineWidth = 2 / view.k; ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, n.r * 0.9, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(110,118,129,.18)';
+      ctx.fill();
+    }
+    if (n === focus) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2 / view.k; ctx.stroke(); }
+    if (n === selected) { ctx.strokeStyle = '#e3b341'; ctx.lineWidth = 3 / view.k; ctx.stroke(); }
+    if ((showLabels && hit && (view.k > 0.75 || n.imported_by >= 3 || (selected && chainLit(n)))) || (hit && query)) {
       ctx.fillStyle = dim ? 'rgba(139,148,158,.5)' : '#c9d1d9';
       ctx.font = (11 / view.k) + 'px -apple-system, "Noto Sans SC", sans-serif';
       ctx.textAlign = 'center';
@@ -178,10 +252,12 @@ function localPos(ev) {
   const r = canvas.getBoundingClientRect();
   return { x: ev.clientX - r.left, y: ev.clientY - r.top };
 }
+let downAt = null;
 canvas.addEventListener('pointerdown', (ev) => {
   canvas.setPointerCapture(ev.pointerId);
   const p = localPos(ev);
   const n = pick(p.x, p.y);
+  downAt = n ? { x: p.x, y: p.y, node: n } : null;
   if (n) { dragNode = n; canvas.classList.add('grabbing'); }
   else { panning = true; last = p; canvas.classList.add('grabbing'); }
 });
@@ -206,14 +282,29 @@ canvas.addEventListener('pointermove', (ev) => {
     tip.style.left = (p.x + 14) + 'px';
     tip.style.top = (p.y + 14) + 'px';
     tip.innerHTML = '<b>' + hover.path + '</b><br><span style="color:#8b949e">被依赖 ' +
-      hover.imported_by + ' 次 · 依赖 ' + hover.imports + ' 个</span>';
+      hover.imported_by + ' 次 · 依赖 ' + hover.imports + ' 个' +
+      (selected ? '<br><span style="color:#3fb950">上游 ' + upChain.size + ' 个</span> · <span style="color:#f0883e">下游 ' + downChain.size + ' 个</span>' : '') + '</span>';
   } else {
     tip.style.display = 'none';
   }
 });
-function endDrag() { dragNode = null; panning = false; canvas.classList.remove('grabbing'); }
-canvas.addEventListener('pointerup', endDrag);
-canvas.addEventListener('pointercancel', endDrag);
+function endDrag() {
+  dragNode = null; panning = false; canvas.classList.remove('grabbing');
+}
+function finishPointer(ev) {
+  // A click (no meaningful drag) selects/deselects a node for chain focus.
+  if (downAt && ev) {
+    const p = localPos(ev);
+    if (Math.hypot(p.x - downAt.x, p.y - downAt.y) < 4) {
+      selected = (selected === downAt.node) ? null : downAt.node;
+      recomputeChains();
+    }
+  }
+  downAt = null;
+  endDrag(ev);
+}
+canvas.addEventListener('pointerup', finishPointer);
+canvas.addEventListener('pointercancel', finishPointer);
 canvas.addEventListener('pointerleave', () => { tip.style.display = 'none'; });
 canvas.addEventListener('wheel', (ev) => {
   ev.preventDefault();
@@ -245,13 +336,34 @@ document.getElementById('btnReset').addEventListener('click', () => { layout(); 
 document.getElementById('btnZoomIn').addEventListener('click', () => { view.k = Math.min(4, view.k * 1.2); });
 document.getElementById('btnZoomOut').addEventListener('click', () => { view.k = Math.max(0.25, view.k / 1.2); });
 
+// ---- search / sort / chain focus ----------------------------------------
+document.getElementById('search').addEventListener('input', (e) => {
+  query = e.target.value.trim();
+});
+document.getElementById('kind').addEventListener('change', (e) => {
+  sortKind = e.target.value;
+  // Re-rank node radii so the chosen metric dominates the visual weight.
+  const key = sortKind === 'up' ? 'imported_by' : (sortKind === 'down' ? 'imports' : 'imported_by');
+  const max = Math.max(1, ...nodes.map(n => n[key] || 0));
+  for (const n of nodes) n.r = 5 + Math.sqrt((n[key] || 0) / max) * 13;
+});
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { selected = null; recomputeChains(); }
+  if (e.key === '/' && document.activeElement !== document.getElementById('search')) {
+    e.preventDefault();
+    document.getElementById('search').focus();
+  }
+});
+
 // ---- load ---------------------------------------------------------------
 function renderLegend() {
-  const groups = [...new Set(nodes.map(n => n.group))].slice(0, 8);
+  const all = [...new Set(nodes.map(n => n.group || 'other'))].sort();
+  const groups = all.slice(0, 12);
   const el = document.getElementById('legend');
   el.innerHTML = groups.map(g =>
     '<div><i style="background:' + colorOf(g) + '"></i>' + g + '</div>').join('') +
-    '<div class="hint">拖拽节点移动 · 拖空白平移 · 滚轮缩放<br>双击节点固定/取消</div>';
+    (all.length > groups.length ? '<div class="hint">+' + (all.length - groups.length) + ' 组</div>' : '') +
+    '<div class="hint">拖拽移动 · 拖空白平移 · 滚轮缩放 · 双击固定<br>单击节点看上下游链路（绿=依赖，橙=被依赖）<br>按 / 搜索 · Esc 取消选中</div>';
 }
 
 fetch('./assets/deps.json')
@@ -271,7 +383,7 @@ fetch('./assets/deps.json')
       nodes[e.source] && nodes[e.target]);
     document.getElementById('stats').textContent =
       nodes.length + ' 个模块 · ' + edges.length + ' 条依赖 · 扫描 ' + (raw.files_scanned || nodes.length) + ' 个文件';
-    resize(); layout(); renderLegend(); loop();
+    resize(); assignGroupColors(); layout(); renderLegend(); loop();
   })
   .catch(err => {
     document.getElementById('stats').textContent = '无数据';

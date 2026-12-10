@@ -68,7 +68,10 @@
     </div>
     <div class="tabs" id="tabs"></div>
     <div class="hint">切换样式可生成不同风格的报告图片（SVG），可在 GitHub Markdown 里用 <code>![](图片地址)</code> 内联显示。</div>
-    <div style="margin-top:10px"><a href="./deps.html" style="display:inline-block;padding:8px 14px;border:1px solid var(--accent);border-radius:6px;color:var(--accent);text-decoration:none;font-size:13px">🧩 打开交互式依赖图（可拖拽节点）</a></div>
+    <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+      <a href="./deps.html" style="display:inline-block;padding:8px 14px;border:1px solid var(--accent);border-radius:6px;color:var(--accent);text-decoration:none;font-size:13px">🧩 交互式依赖图（搜索 + 上下游高亮）</a>
+      <a href="./assets/badges/stars.svg" style="display:inline-block;padding:8px 14px;border:1px solid var(--border);border-radius:6px;color:var(--fg);text-decoration:none;font-size:13px">🏷️ README 徽章</a>
+    </div>
   </div>
   <div id="out"></div>
   <div class="box" id="svgPanel" style="display:none">
@@ -88,7 +91,8 @@ const VIEWS = [
   ['leaderboard','提交榜'], ['contributors','贡献者'], ['commits','提交列表'],
   ['daily','每日统计'], ['trend','更新趋势'], ['heatmap','热力图'],
   ['weekday','星期分布'], ['hourly','时段分布'], ['cumulative','累计增长'],
-  ['summary','仓库摘要'], ['files','文件统计'], ['activity','活跃度']
+  ['summary','仓库摘要'], ['files','文件统计'], ['activity','活跃度'],
+  ['languages','语言构成'], ['punchcard','打卡图'], ['pulse','仓库脉搏']
 ];
 let currentView = 'overview';
 const BASE = location.origin + location.pathname.replace(/index\.html?$/, '');

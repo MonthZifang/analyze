@@ -733,10 +733,215 @@ fn deps(a: &Json) -> String {
 pub const VIEWS: &[&str] = &[
     "overview", "dashboard", "leaderboard", "contributors", "commits",
     "files", "activity", "users", "daily", "trend", "heatmap", "weekday",
-    "hourly", "cumulative", "summary", "deps",
+    "hourly", "cumulative", "summary", "deps", "languages", "punchcard", "pulse",
 ];
 
-/// Dispatch to a named view; unknown names fall back to overview.
+// ---------------------------------------------------------------------------
+// 17. Languages — byte share per language
+// ---------------------------------------------------------------------------
+fn languages(a: &Json) -> String {
+    let rows = arr(a, "languages");
+    let mut body = String::new();
+    body.push_str(r#"<text x="40" y="118" class="h2">语言构成 (Languages)</text>"#);
+    if rows.is_empty() {
+        body.push_str(r#"<text x="40" y="160" class="meta">此仓库没有可用的语言数据。</text>"#);
+        return wrap(&body, 220, a, "语言构成 Languages");
+    }
+    // 100% stacked bar
+    const BAR_X: i32 = 40;
+    const BAR_W: i32 = 880;
+    const BAR_Y: i32 = 140;
+    let mut cursor = BAR_X as f64;
+    let palette = ["#58a6ff","#3fb950","#bc8cff","#e3b341","#f0883e",
+                   "#f85149","#39c5cf","#a5d6ff","#d29922","#8b949e"];
+    for (i, r) in rows.iter().enumerate() {
+        let pct = f(r.get("percent"));
+        let w = BAR_W as f64 * pct / 100.0;
+        if w < 0.2 { continue; }
+        body.push_str(&format!(
+            r#"<rect x="{:.1}" y="{}" width="{:.1}" height="34" fill="{}"/>"#,
+            cursor, BAR_Y, w, palette[i % palette.len()]));
+        if w > 46.0 {
+            body.push_str(&format!(
+                r#"<text x="{:.1}" y="{}" class="subject" text-anchor="middle">{:.1}%</text>"#,
+                cursor + w / 2.0, BAR_Y + 22, pct));
+        }
+        cursor += w;
+    }
+    body.push_str(&format!(
+        r##"<rect x="{}" y="{}" width="{}" height="34" rx="4" fill="none" stroke="#30363d" stroke-width="1"/>"##,
+        BAR_X, BAR_Y, BAR_W));
+
+    // Legend grid
+    let mut ly = BAR_Y + 70;
+    for (i, r) in rows.iter().enumerate() {
+        let col = (i % 2) as i32;
+        let row = (i / 2) as i32;
+        let x = 46 + col * 440;
+        let y = ly + row * 34;
+        body.push_str(&format!(
+            r#"<rect x="{}" y="{}" width="12" height="12" rx="3" fill="{}"/>"#,
+            x, y, palette[i % palette.len()]));
+        body.push_str(&format!(
+            r#"<text x="{}" y="{}" class="body">{}</text>"#,
+            x + 20, y + 11, esc(&s(r.get("name")))));
+        body.push_str(&format!(
+            r#"<text x="{}" y="{}" class="meta" text-anchor="end">{} · {:.1}%</text>"#,
+            x + 420, y + 11, human_bytes(n(r.get("bytes"))), f(r.get("percent"))));
+    }
+    ly += ((rows.len() as i32 + 1) / 2) * 34;
+    wrap(&body, ly + 40, a, "语言构成 Languages")
+}
+
+fn human_bytes(n: i64) -> String {
+    if n >= 1_048_576 { format!("{:.1} MB", n as f64 / 1_048_576.0) }
+    else if n >= 1024 { format!("{:.1} KB", n as f64 / 1024.0) }
+    else { format!("{} B", n) }
+}
+
+// ---------------------------------------------------------------------------
+// 18. Punchcard — 7 x 24 heat grid "when do we commit"
+// ---------------------------------------------------------------------------
+fn punchcard(a: &Json) -> String {
+    let rows = arr(a, "punchcard");
+    let mut body = String::new();
+    body.push_str(r#"<text x="40" y="118" class="h2">提交打卡图 (Punchcard) · 星期 × 时段</text>"#);
+    if rows.is_empty() {
+        body.push_str(r#"<text x="40" y="160" class="meta">没有足够的提交时间数据。</text>"#);
+        return wrap(&body, 220, a, "提交打卡图 Punchcard");
+    }
+    let mut max = 1i64;
+    for r in &rows {
+        for h in arr(r, "hours") {
+            max = max.max(n(h.get("commits")));
+        }
+    }
+    let left = 76i32;
+    let top = 150i32;
+    let cw = 34i32;
+    let ch = 38i32;
+    // hour header (every 3h)
+    for h in (0..24).step_by(3) {
+        body.push_str(&format!(
+            r#"<text x="{}" y="{}" class="meta" text-anchor="middle">{}h</text>"#,
+            left + h * cw + cw / 2, top - 10, h));
+    }
+    for (wi, r) in rows.iter().enumerate() {
+        let y = top + wi as i32 * ch;
+        body.push_str(&format!(
+            r#"<text x="{}" y="{}" class="meta" text-anchor="end">{}</text>"#,
+            left - 10, y + 24, esc(&s(r.get("day")))));
+        for h in arr(r, "hours") {
+            let hour = n(h.get("hour"));
+            let cnt = n(h.get("commits"));
+            let x = left + hour as i32 * cw;
+            let alpha = if cnt == 0 { 0.06 } else { 0.15 + 0.85 * (cnt as f64 / max as f64) };
+            let fill = if cnt == 0 { "#8b949e" } else { "#58a6ff" };
+            body.push_str(&format!(
+                r#"<rect x="{}" y="{}" width="{}" height="{}" rx="3" fill="{}" fill-opacity="{:.2}"><title>{} {}:00 · {} 次</title></rect>"#,
+                x + 1, y, cw - 3, ch - 4, fill, alpha,
+                esc(&s(r.get("day"))), hour, cnt));
+            if cnt > 0 && cnt as f64 / max as f64 > 0.6 {
+                body.push_str(&format!(
+                    r#"<text x="{}" y="{}" class="num" text-anchor="middle" style="font-size:9px">{}</text>"#,
+                    x + cw / 2, y + ch - 12, cnt));
+            }
+        }
+    }
+    let height = top + rows.len() as i32 * ch + 70;
+    body.push_str(&format!(
+        r#"<text x="40" y="{}" class="meta">颜色越亮 = 该时段提交越多；悬停可看具体次数。时间基于 UTC。</text>"#,
+        height - 34));
+    wrap(&body, height, a, "提交打卡图 Punchcard")
+}
+
+// ---------------------------------------------------------------------------
+// 19. Pulse — repo health: stars/forks/issues + recency + weekly rhythm
+// ---------------------------------------------------------------------------
+fn pulse(a: &Json) -> String {
+    let stars = n(a.get("stars"));
+    let forks = n(a.get("forks"));
+    let issues = n(a.get("open_issues"));
+    let watchers = n(a.get("watchers"));
+    let total = n(a.get("total_commits"));
+    let weeks = arr(a, "weekly_activity");
+    let mut body = String::new();
+    body.push_str(r#"<text x="40" y="118" class="h2">仓库脉搏 (Pulse) · 社区指标与活跃节奏</text>"#);
+
+    let cards = [
+        ("Stars", stars.to_string(), "yellow"),
+        ("Forks", forks.to_string(), "blue"),
+        ("Watchers", watchers.to_string(), "purple"),
+        ("Open issues", issues.to_string(), "del"),
+        ("Commits", total.to_string(), "add"),
+    ];
+    let cw = 168i32;
+    for (i, (label, value, cls)) in cards.iter().enumerate() {
+        let x = 40 + i as i32 * (cw + 10);
+        body.push_str(&format!(
+            r#"<rect x="{}" y="140" width="{}" height="88" rx="10" class="panel"/>"#, x, cw));
+        body.push_str(&format!(
+            r#"<text x="{}" y="182" class="big {}" text-anchor="middle">{}</text>"#, x + cw / 2, cls, value));
+        body.push_str(&format!(
+            r#"<text x="{}" y="208" class="biglabel" text-anchor="middle">{}</text>"#, x + cw / 2, label));
+    }
+
+    // Weekly rhythm bars
+    let mut y = 264i32;
+    body.push_str(&format!(r#"<text x="40" y="{}" class="h2">每周提交节奏 (Weekly)</text>"#, y));
+    y += 22;
+    if weeks.is_empty() {
+        body.push_str(&format!(r#"<text x="40" y="{}" class="meta">没有可用的周数据。</text>"#, y + 10));
+        y += 30;
+    } else {
+        let shown = weeks.len().min(26);
+        let slice = &weeks[weeks.len() - shown..];
+        let max = slice.iter().map(|w| n(w.get("commits"))).max().unwrap_or(1).max(1);
+        let left = 60i32;
+        let right = 910i32;
+        let base_y = y + 150;
+        let step = ((right - left) / shown as i32).max(4);
+        for (i, w) in slice.iter().enumerate() {
+            let cnt = n(w.get("commits"));
+            let x = left + i as i32 * step;
+            let bh = ((cnt as f64 / max as f64) * 140.0) as i32;
+            body.push_str(&format!(
+                r#"<rect x="{}" y="{}" width="{}" height="{}" rx="2" class="blue" opacity="0.85"><title>{} · {} 次</title></rect>"#,
+                x, base_y - bh, (step - 3).max(2), bh.max(2), esc(&s(w.get("week"))), cnt));
+        }
+        body.push_str(&format!(
+            r#"<text x="{}" y="{}" class="meta">最近 {} 周</text>"#, left, base_y + 20, shown));
+        y = base_y + 50;
+    }
+
+    // Repo facts
+    let desc = s(a.get("description"));
+    let lines = vec![
+        format!("描述：{}", if desc.is_empty() { "（无）".to_string() } else { cut(&desc, 78) }),
+        format!("许可证：{} · 默认分支：{}", {
+            let l = s(a.get("license")); if l.is_empty() { "未标注".into() } else { l }
+        }, s(a.get("default_branch"))),
+        format!("创建：{} · 最近推送：{}", {
+            let c = s(a.get("created_at")); if c.len() >= 10 { c[..10].to_string() } else { c }
+        }, {
+            let u = s(a.get("updated_at")); if u.len() >= 10 { u[..10].to_string() } else { u }
+        }),
+        format!("标签：{}", {
+            let t: Vec<String> = a.get("topics").and_then(|v| v.as_array())
+                .map(|v| v.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect())
+                .unwrap_or_default();
+            if t.is_empty() { "（无）".to_string() } else { t.join(" · ") }
+        }),
+    ];
+    body.push_str(&format!(r#"<rect x="40" y="{}" width="880" height="{}" rx="8" class="panel"/>"#,
+        y, lines.len() as i32 * 28 + 20));
+    for line in lines {
+        y += 26;
+        body.push_str(&format!(r#"<text x="58" y="{}" class="body">{}</text>"#, y, esc(&cut(&line, 86))));
+    }
+    wrap(&body, y + 40, a, "仓库脉搏 Pulse")
+}
+
 pub fn render_view(a: &Json, view: &str) -> String {
     match view {
         "dashboard" => dashboard(a),
@@ -754,6 +959,9 @@ pub fn render_view(a: &Json, view: &str) -> String {
         "cumulative" => cumulative(a),
         "summary" => summary(a),
         "deps" => deps(a),
+        "languages" => languages(a),
+        "punchcard" => punchcard(a),
+        "pulse" => pulse(a),
         _ => overview(a),
     }
 }

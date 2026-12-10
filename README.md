@@ -1,6 +1,14 @@
 # git-analyze-mcp
 
-## 📊 报告图片（16 种样式，自动定时刷新）
+![commits](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/badges/commits.svg)
+![contributors](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/badges/contributors.svg)
+![stars](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/badges/stars.svg)
+![forks](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/badges/forks.svg)
+![issues](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/badges/issues.svg)
+![size](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/badges/size.svg)
+![top language](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/badges/languages.svg)
+
+## 📊 报告图片（19 种样式 + README 徽章，自动定时刷新）
 
 > 以下 SVG 图片均由 Rust 生成，可直接在 GitHub Markdown 中用 `![](...)` 内联渲染。
 > `.github/workflows/report.yml` 每 6 小时自动刷新。
@@ -69,10 +77,22 @@
 
 ![总览](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/overview.svg)
 
+**语言构成 Languages** — 按字节占比的语言堆叠条 + 图例：
+
+![语言构成](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/languages.svg)
+
+**打卡图 Punchcard** — 星期 × 时段的 7×24 提交热力网格：
+
+![打卡图](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/punchcard.svg)
+
+**仓库脉搏 Pulse** — stars/forks/issues 卡片 + 周节奏 + 仓库事实：
+
+![仓库脉搏](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/pulse.svg)
+
 在线交互版：
 
-- 报告图片切换（16 种样式）：https://monthzifang.github.io/analyze/
-- **交互式依赖图（可拖拽每个节点、平移、缩放、双击固定）**：https://monthzifang.github.io/analyze/deps.html
+- 报告图片切换（19 种样式）：https://monthzifang.github.io/analyze/
+- **交互式依赖图（可拖拽、平移缩放、模块搜索、上下游链路高亮）**：https://monthzifang.github.io/analyze/deps.html
 
 一个用 **纯 Rust**（零第三方依赖）编写的 Git 仓库分析工具，通过 MCP（Model Context Protocol）对外暴露工具。 calling 这个链接 / 调用工具即可分析本地仓库或 GitHub 在线仓库（如 `https://github.com/MonthZifang/Quelmara`）的：
 
@@ -135,7 +155,7 @@ GitHub URL（`https://github.com/owner/repo`、`git@github.com:owner/repo.git`�
 
 ### SVG 图片样式
 
-`/svg` 端点和 `--svg` 命令支持 16 种样式，通过 `view` 参数切换：
+`/svg` 端点和 `--svg` 命令支持 19 种样式，通过 `view` 参数切换：
 
 | view | 说明 |
 | --- | --- |
@@ -155,6 +175,9 @@ GitHub URL（`https://github.com/owner/repo`、`git@github.com:owner/repo.git`�
 | `deps` | 模块依赖图：import 关系（在线版可拖拽） |
 | `files` | 文件统计：改动最多的文件 |
 | `activity` | 活跃度：按月提交柱状图 |
+| `languages` | 语言构成：按字节占比的堆叠条 + 图例 |
+| `punchcard` | 打卡图：星期 × 时段的 7×24 提交热力网格 |
+| `pulse` | 仓库脉搏：stars/forks/issues 卡片 + 周节奏 + 仓库事实 |
 
 示例：
 ```
@@ -168,6 +191,32 @@ git-analyze-mcp --svg --repo https://github.com/MonthZifang/Quelmara --view tren
 git-analyze-mcp --analyze --repo https://github.com/MonthZifang/Quelmara --limit 10 > analysis.json
 git-analyze-mcp --all-views site/assets --from-json analysis.json
 ```
+
+### README 徽章（shields 风格）
+
+内置 shields.io 扁平风格的徽章渲染，完全离线生成、可直接内联到 README：
+
+```bash
+# 一次分析后批量导出全部可用徽章到目录
+git-analyze-mcp --analyze --repo https://github.com/MonthZifang/Quelmara > analysis.json
+git-analyze-mcp --from-json analysis.json --badges site/assets/badges
+
+# 或直接打印单个徽章 SVG（metric 见下表）
+git-analyze-mcp --badge stars --repo https://github.com/MonthZifang/Quelmara
+```
+
+支持的指标：`commits` · `contributors` · `stars` · `forks` · `issues` · `size` · `languages` · `license` · `updated`。
+分析结果缺少某项数据时，该徽章会被自动跳过（例如私有仓库没有 star 数）。
+
+README 中这样用：
+
+```markdown
+![stars](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/badges/stars.svg)
+![commits](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/badges/commits.svg)
+![top language](https://raw.githubusercontent.com/MonthZifang/analyze/main/site/assets/badges/languages.svg)
+```
+
+MCP 侧对应 `repo_badges` 工具，返回结构化的 `{badges:[{metric,file,svg}]}`。
 
 ### 依赖图
 
@@ -214,6 +263,8 @@ curl -s http://127.0.0.1:8765/mcp \
 | `recent_commits` | 最近提交列表 + 每次提交的文件变更 | `repo`, `limit`, `skip`, `rev`, `path`, `author`, … |
 | `commit_detail` | 单个提交详情（hash/分支/tag） | `hash`(必填), `repo` |
 | `file_changes` | 文件级变更聚合 | `repo`, `path`, `limit`, `since`, `until`, `rev` |
+| `render_svg` | 渲染单个视图为 SVG 字符串（19 种 view） | `repo`, `view`, `top_authors`, `recent`, … |
+| `repo_badges` | 生成 shields 风格 README 徽章（可选指定 metrics） | `repo`, `metrics[]`, … |
 
 所有工具都返回 MCP `content: [{type:"text", text: "<JSON>"}]` 格式，`text` 是结构化 JSON 字符串。
 

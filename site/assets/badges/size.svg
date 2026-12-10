@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="101" height="20" viewBox="0 0 101 20" role="img" aria-label="size: 12.7 MB">
+<linearGradient id="g" x2="0" y2="100%">
+  <stop offset="0" stop-color="#bbb" stop-opacity=".1"/>
+  <stop offset="1" stop-opacity=".1"/>
+</linearGradient>
+<clipPath id="r"><rect width="101" height="20" rx="3" fill="#fff"/></clipPath>
+<g clip-path="url(#r)">
+  <rect width="40" height="20" fill="#555"/>
+  <rect x="40" width="61" height="20" fill="#3fb950"/>
+  <rect width="101" height="20" fill="url(#g)"/>
+</g>
+<g fill="#fff" text-anchor="middle" font-family="Verdana,DejaVu Sans,sans-serif" font-size="11">
+  <text x="20" y="15" fill="#010101" fill-opacity=".3">size</text>
+  <text x="20" y="14">size</text>
+  <text x="70.5" y="15" fill="#010101" fill-opacity=".3">12.7 MB</text>
+  <text x="70.5" y="14">12.7 MB</text>
+</g>
+</svg>

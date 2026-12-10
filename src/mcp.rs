@@ -72,6 +72,16 @@ const TOOLS: &[Tool] = &[
         schema: r#"{"type":"object","properties":{"repo":{"type":"string"},"path":{"type":"string","description":"Only include commits touching this path"},"limit":{"type":"integer","minimum":1,"maximum":200},"since":{"type":"string"},"until":{"type":"string"},"rev":{"type":"string"}},"additionalProperties":false}"#,
     },
     Tool {
+        name: "render_svg",
+        description: "Render one SVG visualization for a repository analysis. Views: overview, dashboard, leaderboard, contributors, commits, files, activity, users, daily, trend, heatmap, weekday, hourly, cumulative, summary, deps, languages, punchcard, pulse.",
+        schema: r#"{"type":"object","properties":{"repo":{"type":"string"},"view":{"type":"string","description":"View name (default overview)"},"top_authors":{"type":"integer","minimum":1,"maximum":200},"recent":{"type":"integer","minimum":1,"maximum":200},"since":{"type":"string"},"until":{"type":"string"},"rev":{"type":"string"}},"additionalProperties":false}"#,
+    },
+    Tool {
+        name: "repo_badges",
+        description: "Generate shields-style README badges (SVG) for a repository: commits, contributors, stars, forks, issues, size, languages, license, updated.",
+        schema: r#"{"type":"object","properties":{"repo":{"type":"string"},"metrics":{"type":"array","items":{"type":"string"},"description":"Metric ids to render; omit for all available"},"top_authors":{"type":"integer","minimum":1,"maximum":200},"since":{"type":"string"},"until":{"type":"string"},"rev":{"type":"string"}},"additionalProperties":false}"#,
+    },
+    Tool {
         name: "analyze",
         description: "One-shot full analysis: repo metadata, commit counts, author leaderboard and recent commits with changes. This is the main tool to call when asked to analyse a repository.",
         schema: r#"{"type":"object","properties":{"repo":{"type":"string"},"top_authors":{"type":"integer","minimum":1,"maximum":200},"recent":{"type":"integer","minimum":1,"maximum":200},"since":{"type":"string"},"until":{"type":"string"},"rev":{"type":"string"}},"additionalProperties":false}"#,
@@ -190,6 +200,59 @@ fn call_tool(name: &str, args: &Json) -> std::result::Result<Json, String> {
             arg_str(args, "until"),
             arg_str(args, "rev"),
         ),
+        "render_svg" => {
+            let view = arg_str(args, "view");
+            crate::analyze_any(
+                repo,
+                bounded(args, "top_authors", 10, 1, 200) as usize,
+                bounded(args, "recent", 10, 1, 200) as usize,
+                arg_str(args, "since"),
+                arg_str(args, "until"),
+                arg_str(args, "rev"),
+            )
+            .map(|value| {
+                let view = view.unwrap_or("").trim();
+                let view = if view.is_empty() { "overview" } else { view };
+                let svg = crate::svg::render_view(&value, view);
+                json::object(vec![
+                    ("view", Json::str(view)),
+                    ("svg", Json::str(&svg)),
+                    ("bytes", Json::num(svg.len() as i64)),
+                ])
+            })
+        }
+        "repo_badges" => {
+            crate::analyze_any(
+                repo,
+                bounded(args, "top_authors", 10, 1, 200) as usize,
+                bounded(args, "recent", 10, 1, 200) as usize,
+                arg_str(args, "since"),
+                arg_str(args, "until"),
+                arg_str(args, "rev"),
+            )
+            .map(|value| {
+                let wanted: Vec<String> = args
+                    .get("metrics")
+                    .and_then(|v| v.as_array())
+                    .map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect())
+                    .unwrap_or_default();
+                let pairs: Vec<(String, String)> = if wanted.is_empty() {
+                    crate::badges::all(&value)
+                } else {
+                    wanted.iter().filter_map(|m| {
+                        crate::badges::one(&value, m).map(|svg| (format!("{}.svg", m), svg))
+                    }).collect()
+                };
+                let items: Vec<Json> = pairs.into_iter().map(|(name, svg)| {
+                    json::object(vec![
+                        ("metric", Json::str(name.trim_end_matches(".svg"))),
+                        ("file", Json::str(&name)),
+                        ("svg", Json::str(&svg)),
+                    ])
+                }).collect();
+                json::object(vec![("badges", Json::Arr(items))])
+            })
+        }
         _ => return Err(format!("unknown tool: {}", name)),
     };
     result.map_err(|e| e.0)

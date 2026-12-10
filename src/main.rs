@@ -31,6 +31,12 @@ fn print_help() {
     println!("                                           Render every view into DIR (one API analysis)");
     println!("  git-analyze-mcp --svg --from-json FILE --view V");
     println!("                                           Render a view from a saved analysis JSON");
+    println!("  git-analyze-mcp --from-json FILE --badges DIR");
+    println!("                                           Write shields-style README badges into DIR");
+    println!("  git-analyze-mcp --badge METRIC [--repo URL]");
+    println!("                                           Print one badge SVG (e.g. stars, commits)");
+    println!("  git-analyze-mcp --deps-json FILE [--from-json ANALYSIS]");
+    println!("                                           Write only the dependency graph JSON");
     println!();
     println!("  Views: {}", git_analyze_mcp::svg::VIEWS.join("|"));
     println!("  git-analyze-mcp --help");
@@ -50,6 +56,8 @@ fn main() {
     let mut from_json: Option<String> = None;
     let mut all_views: Option<String> = None;
     let mut deps_json: Option<String> = None;
+    let mut badges_dir: Option<String> = None;
+    let mut badge: Option<String> = None;
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
@@ -73,6 +81,8 @@ fn main() {
             "--from-json" if i + 1 < args.len() => { from_json = Some(args[i + 1].clone()); i += 2; }
             "--all-views" if i + 1 < args.len() => { all_views = Some(args[i + 1].clone()); i += 2; }
             "--deps-json" if i + 1 < args.len() => { deps_json = Some(args[i + 1].clone()); i += 2; }
+            "--badges" if i + 1 < args.len() => { badges_dir = Some(args[i + 1].clone()); i += 2; }
+            "--badge" if i + 1 < args.len() => { badge = Some(args[i + 1].clone()); i += 2; }
             "--help" | "-h" => { print_help(); return; }
             other => {
                 eprintln!("unknown argument: {}", other);
@@ -98,7 +108,8 @@ fn main() {
         return;
     }
 
-    if gen_svg || from_json.is_some() || all_views.is_some() || deps_json.is_some() {
+    if gen_svg || from_json.is_some() || all_views.is_some() || deps_json.is_some()
+        || badges_dir.is_some() || badge.is_some() {
         // Obtain the analysis once: from a saved JSON file, or by analysing now.
         let value = if let Some(path) = from_json.as_deref() {
             match std::fs::read_to_string(path) {
@@ -114,6 +125,29 @@ fn main() {
                 Err(e) => { eprintln!("error: {}", e); std::process::exit(1); }
             }
         };
+
+        if let Some(metric) = badge.as_deref() {
+            match git_analyze_mcp::badges::one(&value, metric) {
+                Some(svg) => { print!("{}", svg); return; }
+                None => { eprintln!("error: no data for badge metric '{}'", metric); std::process::exit(1); }
+            }
+        }
+
+        if let Some(dir) = badges_dir.as_deref() {
+            if let Err(e) = std::fs::create_dir_all(dir) {
+                eprintln!("error: cannot create {}: {}", dir, e);
+                std::process::exit(1);
+            }
+            for (name, svg) in git_analyze_mcp::badges::all(&value) {
+                let path = std::path::Path::new(dir).join(name);
+                if let Err(e) = std::fs::write(&path, svg) {
+                    eprintln!("error: cannot write {}: {}", path.display(), e);
+                    std::process::exit(1);
+                }
+                println!("wrote {}", path.display());
+            }
+            return;
+        }
 
         if let Some(path) = deps_json.as_deref() {
             let deps = value.get("dependencies").cloned().unwrap_or(Json::Null);

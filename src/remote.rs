@@ -160,6 +160,7 @@ pub fn analyze(url: &str, top_authors: usize, recent: usize, rev: Option<&str>) 
     }
     authors.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
 
+    // Repository metadata: stars / forks / watchers / issues / topics / license.
     let mut obj = json::object(vec![
         ("repo", Json::str(url.trim())),
         ("github", Json::str(full_name.clone())),
@@ -169,7 +170,28 @@ pub fn analyze(url: &str, top_authors: usize, recent: usize, rev: Option<&str>) 
         ("total_commits", Json::num(total)),
         ("size_kb", Json::num(size_kb)),
         ("source", Json::str("github-api")),
+        ("stars", Json::num(n(meta.get("stargazers_count")))),
+        ("forks", Json::num(n(meta.get("forks_count")))),
+        ("watchers", Json::num(n(meta.get("subscribers_count")))),
+        ("open_issues", Json::num(n(meta.get("open_issues_count")))),
+        ("description", Json::str(s(meta.get("description")))),
+        ("homepage", Json::str(s(meta.get("homepage")))),
+        ("created_at", Json::str(s(meta.get("created_at")))),
+        ("updated_at", Json::str(s(meta.get("updated_at")))),
+        ("archived", Json::Bool(meta.get("archived").and_then(|v| v.as_bool()).unwrap_or(false))),
+        ("is_fork", Json::Bool(meta.get("fork").and_then(|v| v.as_bool()).unwrap_or(false))),
+        ("default_branch", Json::str(&branch)),
+        ("license", Json::str(s(meta.get("license").and_then(|l| l.get("spdx_id"))))),
     ]);
+    if let Some(topics) = meta.get("topics").and_then(|v| v.as_array()) {
+        let list: Vec<String> = topics.iter().filter_map(|t| t.as_str().map(|x| x.to_string())).collect();
+        obj = json::insert(obj, "topics", json::string_array(&list));
+    }
+    if let Some(parent) = meta.get("parent").and_then(|p| p.get("full_name")).and_then(|v| v.as_str()) {
+        if !parent.is_empty() {
+            obj = json::insert(obj, "fork_parent", Json::str(parent));
+        }
+    }
     if let Some(r) = rev {
         obj = json::insert(obj, "revision", Json::str(r));
     }
@@ -342,6 +364,10 @@ pub fn analyze(url: &str, top_authors: usize, recent: usize, rev: Option<&str>) 
     let mut day_author: BTreeMap<String, BTreeMap<String, i64>> = BTreeMap::new();
     let mut weekday_agg: BTreeMap<i64, i64> = BTreeMap::new();  // 0=Sun..6=Sat
     let mut hour_agg: BTreeMap<i64, i64> = BTreeMap::new();
+    // Punchcard: (weekday, hour) -> commits, for the "when do we work" map.
+    let mut punch: BTreeMap<(i64, i64), i64> = BTreeMap::new();
+    // Weekly activity: ISO-ish week key (year + week number) -> commits.
+    let mut week_agg: BTreeMap<String, i64> = BTreeMap::new();
     for page in 1..=3 {
         let daily_url = format!("{}/commits?per_page=100&page={}{}", base, page, rev_param);
         let daily = match api_get(&daily_url, token_ref) {
@@ -373,6 +399,11 @@ pub fn analyze(url: &str, top_authors: usize, recent: usize, rev: Option<&str>) 
                         let wd = (yy + yy/4 - yy/100 + yy/400 + t[(m-1) as usize] + dd) % 7;
                         *weekday_agg.entry(wd).or_insert(0) += 1;
                         *hour_agg.entry(hh).or_insert(0) += 1;
+                        *punch.entry((wd, hh)).or_insert(0) += 1;
+                        // ISO week key: ISO year + zero-padded week number.
+                        let doy = day_of_year(y, m, dd);
+                        let (iso_y, wk) = iso_week(y, m, dd, wd, doy);
+                        *week_agg.entry(format!("{:04}-W{:02}", iso_y, wk)).or_insert(0) += 1;
                     }
                 }
             }
@@ -410,6 +441,54 @@ pub fn analyze(url: &str, top_authors: usize, recent: usize, rev: Option<&str>) 
         ("commits", Json::num(*hour_agg.get(&h).unwrap_or(&0))),
     ])).collect();
     obj = json::insert(obj, "hourly_activity", Json::Arr(hour_rows));
+
+    // ---- Punchcard: 7 x 24 grid of commit counts ----
+    let punch_rows: Vec<Json> = (0..7).map(|wd| {
+        let hours: Vec<Json> = (0..24).map(|h| json::object(vec![
+            ("hour", Json::num(h)),
+            ("commits", Json::num(*punch.get(&(wd, h)).unwrap_or(&0))),
+        ])).collect();
+        json::object(vec![
+            ("day", Json::str(wd_names[wd as usize])),
+            ("weekday", Json::num(wd)),
+            ("total", Json::num((0..24).map(|h| *punch.get(&(wd, h)).unwrap_or(&0)).sum::<i64>())),
+            ("hours", Json::Arr(hours)),
+        ])
+    }).collect();
+    obj = json::insert(obj, "punchcard", Json::Arr(punch_rows));
+
+    // ---- Weekly activity (only weeks with data) ----
+    let weekly_rows: Vec<Json> = {
+        let mut v: Vec<(&String, &i64)> = week_agg.iter().collect();
+        v.sort_by(|a, b| a.0.cmp(b.0));
+        v.into_iter().map(|(k, cnt)| json::object(vec![
+            ("week", Json::str(k)),
+            ("commits", Json::num(*cnt)),
+        ])).collect()
+    };
+    obj = json::insert(obj, "weekly_activity", Json::Arr(weekly_rows));
+
+    // ---- Languages: bytes per language from the GitHub languages endpoint ----
+    if let Ok(langs) = api_get(&format!("{}/languages", base), token_ref) {
+        if let Some(map) = langs.as_object() {
+            let total_bytes: f64 = map.values().filter_map(|v| v.as_f64()).sum();
+            let mut rows: Vec<(String, f64)> = map.iter()
+                .map(|(k, v)| (k.clone(), v.as_f64().unwrap_or(0.0)))
+                .collect();
+            rows.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+            let lang_rows: Vec<Json> = rows.into_iter().take(12).map(|(name, bytes)| {
+                json::object(vec![
+                    ("name", Json::str(&name)),
+                    ("bytes", Json::num(bytes as i64)),
+                    ("percent", Json::num(if total_bytes > 0.0 {
+                        (bytes / total_bytes * 1000.0).round() / 10.0
+                    } else { 0.0 })),
+                ])
+            }).collect();
+            obj = json::insert(obj, "languages", Json::Arr(lang_rows));
+            obj = json::insert(obj, "language_bytes", Json::num(total_bytes as i64));
+        }
+    }
 
     // ---- Dependency graph (opt-in via GIT_ANALYZE_DEPS=1 or scope var) ----
     let scope = std::env::var("GIT_ANALYZE_DEPS_SCOPE").unwrap_or_else(|_| "std,bootstrap".to_string());
@@ -515,5 +594,87 @@ fn cut_str(input: &str, max: usize) -> String {
         input.chars().take(max).collect()
     } else {
         input.to_string()
+    }
+}
+
+/// Day of year (1-based) for a Gregorian date. Used for ISO week numbering.
+fn day_of_year(y: i64, m: i64, d: i64) -> i64 {
+    const CUM: [i64; 12] = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+    let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+    CUM[(m - 1).clamp(0, 11) as usize] + d + if leap && m > 2 { 1 } else { 0 }
+}
+
+/// ISO-8601 week number for a date whose weekday (0=Sun..6=Sat) is known.
+///
+/// Returns (iso_year, week). Dates at the turn of the year belong to the
+/// neighbouring ISO year (e.g. 2026-12-31 may be 2026-W53 or 2027-W01), so the
+/// year prefix in weekly keys stays correct across boundaries.
+fn iso_week(y: i64, _m: i64, _d: i64, wd: i64, doy: i64) -> (i64, i64) {
+    // ISO weekday: Monday=1..Sunday=7.
+    let iso_wd = if wd == 0 { 7 } else { wd };
+    let week = (doy - iso_wd + 10) / 7;
+    if week < 1 {
+        (y - 1, weeks_in_iso_year(y - 1))
+    } else if week > weeks_in_iso_year(y) {
+        (y + 1, 1)
+    } else {
+        (y, week)
+    }
+}
+
+/// Number of ISO weeks in a year: 53 when the year starts on a Thursday, or on
+/// a Wednesday in a leap year; 52 otherwise.
+fn weeks_in_iso_year(y: i64) -> i64 {
+    let jan1_wd = weekday_of(y, 1, 1);
+    let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+    if jan1_wd == 4 || (leap && jan1_wd == 3) { 53 } else { 52 }
+}
+
+/// Day-of-week for a Gregorian date (0=Sunday..6=Saturday).
+fn weekday_of(y: i64, m: i64, d: i64) -> i64 {
+    const T: [i64; 12] = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];
+    let yy = if m < 3 { y - 1 } else { y };
+    (yy + yy / 4 - yy / 100 + yy / 400 + T[(m - 1).clamp(0, 11) as usize] + d) % 7
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn iso_week_handles_year_boundaries() {
+        // 2026-01-01 is a Thursday, so 2026 starts with W01.
+        assert_eq!(iso_week(2026, 1, 1, 4, 1), (2026, 1));
+        // 2026-12-31 is a Thursday: still W53 of 2026 (2026 has 53 ISO weeks).
+        assert_eq!(iso_week(2026, 12, 31, 4, 365), (2026, 53));
+        // 2027-01-01 is a Friday, belonging to 2026-W53.
+        assert_eq!(iso_week(2027, 1, 1, 5, 1), (2026, 53));
+        // 2025-12-29 is a Monday of 2026-W01.
+        assert_eq!(iso_week(2025, 12, 29, 1, 363), (2026, 1));
+        // 2024-12-30 is a Monday of 2025-W01.
+        assert_eq!(iso_week(2024, 12, 30, 1, 365), (2025, 1));
+    }
+
+    #[test]
+    fn day_of_year_counts_leap_days() {
+        assert_eq!(day_of_year(2026, 1, 1), 1);
+        assert_eq!(day_of_year(2026, 3, 1), 60);
+        assert_eq!(day_of_year(2024, 3, 1), 61); // leap year
+        assert_eq!(day_of_year(2024, 12, 31), 366);
+    }
+
+    #[test]
+    fn weekday_matches_known_dates() {
+        assert_eq!(weekday_of(2026, 1, 1), 4);  // Thursday
+        assert_eq!(weekday_of(2026, 12, 10), 4); // Thursday
+        assert_eq!(weekday_of(2024, 2, 29), 4);  // Thursday, leap day
+    }
+
+    #[test]
+    fn iso_week_counts_53_week_years() {
+        assert_eq!(weeks_in_iso_year(2026), 53);
+        assert_eq!(weeks_in_iso_year(2025), 52);
+        assert_eq!(weeks_in_iso_year(2024), 52);
+        assert_eq!(weeks_in_iso_year(2020), 53);
     }
 }

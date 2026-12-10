@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="630" viewBox="0 0 960 630">
+<defs><style>
+  .bg { fill: #0d1117; }
+  .panel { fill: #161b22; stroke: #30363d; stroke-width: 1; }
+  .panel2 { fill: #1c2128; }
+  .bar { fill: #161b22; }
+  .h1 { fill: #e6edf3; font: bold 22px -apple-system, "Segoe UI", "Noto Sans SC", sans-serif; }
+  .h2 { fill: #58a6ff; font: bold 15px -apple-system, "Segoe UI", "Noto Sans SC", sans-serif; }
+  .body { fill: #e6edf3; font: 13px -apple-system, "Segoe UI", "Noto Sans SC", sans-serif; }
+  .meta { fill: #8b949e; font: 11px -apple-system, "Segoe UI", "Noto Sans SC", sans-serif; }
+  .rank { fill: #3fb950; font: bold 13px -apple-system, sans-serif; }
+  .num { fill: #e6edf3; font: 12px -apple-system, sans-serif; }
+  .hash { fill: #58a6ff; font: bold 12px monospace; }
+  .subject { fill: #e6edf3; font: bold 13px -apple-system, "Noto Sans SC", sans-serif; }
+  .file { fill: #c9d1d9; font: 12px monospace; }
+  .status { fill: #8b949e; font: 11px -apple-system, sans-serif; }
+  .add { fill: #3fb950; } .del { fill: #f85149; }
+  .blue { fill: #58a6ff; } .purple { fill: #bc8cff; } .yellow { fill: #e3b341; }
+  .big { fill: #e6edf3; font: bold 30px -apple-system, "Segoe UI", sans-serif; }
+  .biglabel { fill: #8b949e; font: 11px -apple-system, "Noto Sans SC", sans-serif; }
+  .rank1 { fill: #e3b341; } .rank2 { fill: #c9d1d9; } .rank3 { fill: #d29922; }
+</style></defs>
+<rect width="960" height="630" class="bg"/>
+<rect width="960" height="96" class="bar"/>
+<text x="40" y="40" class="h1">MonthZifang/Quelmara <tspan class="meta" font-size="12">/ 仓库脉搏 Pulse</tspan></text>
+<text x="40" y="68" class="meta">提交总数 765 · 分支 master · 更新 2026-12-10 · git-analyze-mcp</text>
+<text x="40" y="118" class="h2">仓库脉搏 (Pulse) · 社区指标与活跃节奏</text><rect x="40" y="140" width="168" height="88" rx="10" class="panel"/><text x="124" y="182" class="big yellow" text-anchor="middle">0</text><text x="124" y="208" class="biglabel" text-anchor="middle">Stars</text><rect x="218" y="140" width="168" height="88" rx="10" class="panel"/><text x="302" y="182" class="big blue" text-anchor="middle">0</text><text x="302" y="208" class="biglabel" text-anchor="middle">Forks</text><rect x="396" y="140" width="168" height="88" rx="10" class="panel"/><text x="480" y="182" class="big purple" text-anchor="middle">0</text><text x="480" y="208" class="biglabel" text-anchor="middle">Watchers</text><rect x="574" y="140" width="168" height="88" rx="10" class="panel"/><text x="658" y="182" class="big del" text-anchor="middle">0</text><text x="658" y="208" class="biglabel" text-anchor="middle">Open issues</text><rect x="752" y="140" width="168" height="88" rx="10" class="panel"/><text x="836" y="182" class="big add" text-anchor="middle">765</text><text x="836" y="208" class="biglabel" text-anchor="middle">Commits</text><text x="40" y="264" class="h2">每周提交节奏 (Weekly)</text><rect x="60" y="327" width="138" height="109" rx="2" class="blue" opacity="0.85"><title>2026-W45 · 60 次</title></rect><rect x="201" y="340" width="138" height="96" rx="2" class="blue" opacity="0.85"><title>2026-W46 · 53 次</title></rect><rect x="342" y="424" width="138" height="12" rx="2" class="blue" opacity="0.85"><title>2026-W47 · 7 次</title></rect><rect x="483" y="329" width="138" height="107" rx="2" class="blue" opacity="0.85"><title>2026-W48 · 59 次</title></rect><rect x="624" y="296" width="138" height="140" rx="2" class="blue" opacity="0.85"><title>2026-W49 · 77 次</title></rect><rect x="765" y="356" width="138" height="80" rx="2" class="blue" opacity="0.85"><title>2026-W50 · 44 次</title></rect><text x="60" y="456" class="meta">最近 6 周</text><rect x="40" y="486" width="880" height="132" rx="8" class="panel"/><text x="58" y="512" class="body">描述：新一代的语言 Quelmara</text><text x="58" y="538" class="body">许可证：未标注 · 默认分支：master</text><text x="58" y="564" class="body">创建：2026-10-19 · 最近推送：2026-12-09</text><text x="58" y="590" class="body">标签：（无）</text>
+</svg>

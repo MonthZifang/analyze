@@ -25,19 +25,21 @@ jobs:
           test -s analysis.json || exit 1
           cargo run --quiet -- --all-views site/assets --from-json analysis.json
           cargo run --quiet -- --deps-json site/assets/deps.json --from-json analysis.json
+          cargo run --quiet -- --badges site/assets/badges --from-json analysis.json
           fail=0
           for f in site/assets/*.svg; do
             if [ ! -s "$f" ]; then echo "EMPTY: $f"; fail=1; fi
             echo "$f: $(wc -c < "$f") bytes"
           done
           test -s site/assets/deps.json || { echo "deps.json missing"; fail=1; }
+          ls site/assets/badges/*.svg >/dev/null 2>&1 || { echo "badges missing"; fail=1; }
           rm -f analysis.json
           exit $fail
       - name: Commit if changed
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add site/assets/*.svg site/assets/deps.json site/*.html
+          git add site/assets/*.svg site/assets/deps.json site/assets/badges site/*.html
           if ! git diff --cached --quiet; then
             git commit -m "chore: refresh report SVGs and dependency graph (scheduled)"
             git push

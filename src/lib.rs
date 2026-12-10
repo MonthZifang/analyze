@@ -4,6 +4,7 @@
 //! leaderboard, and per-commit change details.
 
 pub mod analyzer;
+pub mod badges;
 pub mod b64;
 pub mod deps;
 pub mod json;

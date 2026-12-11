@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="101" height="20" viewBox="0 0 101 20" role="img" aria-label="size: 12.7 MB">
+<svg xmlns="http://www.w3.org/2000/svg" width="101" height="20" viewBox="0 0 101 20" role="img" aria-label="size: 14.3 MB">
 <linearGradient id="g" x2="0" y2="100%">
   <stop offset="0" stop-color="#bbb" stop-opacity=".1"/>
   <stop offset="1" stop-opacity=".1"/>
@@ -12,7 +12,7 @@
 <g fill="#fff" text-anchor="middle" font-family="Verdana,DejaVu Sans,sans-serif" font-size="11">
   <text x="20" y="15" fill="#010101" fill-opacity=".3">size</text>
   <text x="20" y="14">size</text>
-  <text x="70.5" y="15" fill="#010101" fill-opacity=".3">12.7 MB</text>
-  <text x="70.5" y="14">12.7 MB</text>
+  <text x="70.5" y="15" fill="#010101" fill-opacity=".3">14.3 MB</text>
+  <text x="70.5" y="14">14.3 MB</text>
 </g>
 </svg>

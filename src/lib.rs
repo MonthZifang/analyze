@@ -9,6 +9,7 @@ pub mod b64;
 pub mod deps;
 pub mod json;
 pub mod mcp;
+pub mod profile;
 pub mod remote;
 pub mod report;
 pub mod site;

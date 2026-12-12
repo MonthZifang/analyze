@@ -218,6 +218,45 @@ README 中这样用：
 
 MCP 侧对应 `repo_badges` 工具，返回结构化的 `{badges:[{metric,file,svg}]}`。
 
+### 🏠 个人主页索引（GitHub Profile）
+
+把某个用户的所有仓库索引、汇总成主页（profile README）里的一个区块，并配一张统计卡片图：
+
+```bash
+# 生成独立文件：profile.md / profile.svg / profile.json
+git-analyze-mcp --profile MonthZifang --out /tmp/profile
+
+# 注入到已有 README 的标记区段（保留手写内容，只替换标记之间）
+git-analyze-mcp --profile MonthZifang --out assets --inject README.md \
+  --svg-url https://raw.githubusercontent.com/MonthZifang/MonthZifang/main/assets/profile.svg
+```
+
+生成的内容包括：
+
+- **项目索引**：精选项目、全部原创项目、派生项目三张表（名称/简介/语言/Stars/大小/最近更新）
+- **语言分布**：按代码体量排序的占比表
+- **最近更新**：最近的提交活跃仓库列表
+- **统计卡片** `profile.svg`：仓库数/原创数/Stars/语言数/近 30 天活跃 + 语言构成条 + 精选项目
+
+注入依赖下面两个标记，标记之外的内容保持原样，因此可以反复刷新：
+
+```markdown
+<!-- profile:auto-start -->
+…自动生成区段…
+<!-- profile:auto-end -->
+```
+
+配套 `.github/workflows/profile.yml` 每 6 小时跑一次：
+
+```yaml
+- name: Regenerate project index
+  env:
+    GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  run: |
+    cargo run --quiet --manifest-path analyzer/Cargo.toml -- \
+      --profile MonthZifang --out assets --inject README.md
+```
+
 ### 依赖图
 
 分析结果内置 `dependencies` 字段（节点 + 边），来源是仓库中 `import` / `#include` / `require` / `mod` 等语句：

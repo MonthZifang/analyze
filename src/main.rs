@@ -37,6 +37,9 @@ fn print_help() {
     println!("                                           Print one badge SVG (e.g. stars, commits)");
     println!("  git-analyze-mcp --deps-json FILE [--from-json ANALYSIS]");
     println!("                                           Write only the dependency graph JSON");
+    println!("  git-analyze-mcp --profile OWNER [--out DIR] [--inject README.md]");
+    println!("                                           Generate a GitHub profile index for OWNER");
+    println!("                                           (profile.md + profile.svg, or inject a section)");
     println!();
     println!("  Views: {}", git_analyze_mcp::svg::VIEWS.join("|"));
     println!("  git-analyze-mcp --help");
@@ -58,6 +61,10 @@ fn main() {
     let mut deps_json: Option<String> = None;
     let mut badges_dir: Option<String> = None;
     let mut badge: Option<String> = None;
+    let mut profile_owner: Option<String> = None;
+    let mut out_dir: Option<String> = None;
+    let mut inject_readme: Option<String> = None;
+    let mut svg_url: Option<String> = None;
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
@@ -83,6 +90,10 @@ fn main() {
             "--deps-json" if i + 1 < args.len() => { deps_json = Some(args[i + 1].clone()); i += 2; }
             "--badges" if i + 1 < args.len() => { badges_dir = Some(args[i + 1].clone()); i += 2; }
             "--badge" if i + 1 < args.len() => { badge = Some(args[i + 1].clone()); i += 2; }
+            "--profile" if i + 1 < args.len() => { profile_owner = Some(args[i + 1].clone()); i += 2; }
+            "--out" if i + 1 < args.len() => { out_dir = Some(args[i + 1].clone()); i += 2; }
+            "--inject" if i + 1 < args.len() => { inject_readme = Some(args[i + 1].clone()); i += 2; }
+            "--svg-url" if i + 1 < args.len() => { svg_url = Some(args[i + 1].clone()); i += 2; }
             "--help" | "-h" => { print_help(); return; }
             other => {
                 eprintln!("unknown argument: {}", other);
@@ -104,6 +115,78 @@ fn main() {
                 std::process::exit(1);
             }
             println!("wrote {}", path);
+        }
+        return;
+    }
+
+    if let Some(owner) = profile_owner.as_deref() {
+        let out = out_dir.clone().unwrap_or_else(|| ".".to_string());
+        if let Err(e) = std::fs::create_dir_all(&out) {
+            eprintln!("error: cannot create {}: {}", out, e);
+            std::process::exit(1);
+        }
+        let prof = match git_analyze_mcp::profile::collect(owner) {
+            Ok(p) => p,
+            Err(e) => {
+                eprintln!("error: {}", e);
+                std::process::exit(1);
+            }
+        };
+        let svg_path = std::path::Path::new(&out).join("profile.svg");
+        if let Err(e) = std::fs::write(&svg_path, prof.svg()) {
+            eprintln!("error: cannot write {}: {}", svg_path.display(), e);
+            std::process::exit(1);
+        }
+        println!("wrote {}", svg_path.display());
+
+        let json_path = std::path::Path::new(&out).join("profile.json");
+        if let Err(e) = std::fs::write(&json_path, json::to_string(&prof.to_json())) {
+            eprintln!("error: cannot write {}: {}", json_path.display(), e);
+            std::process::exit(1);
+        }
+        println!("wrote {}", json_path.display());
+
+        // The image is served from the owner's profile repository (owner/owner).
+        // Only a repository-relative --out can be turned into a raw URL; for
+        // absolute paths fall back to the conventional `assets/` directory.
+        let rel = out.trim_start_matches("./").trim_end_matches('/');
+        let rel_ok = !rel.is_empty()
+            && !rel.starts_with('/')
+            && !rel.starts_with("..")
+            && !rel.contains("://");
+        let image_url = svg_url.clone().unwrap_or_else(|| {
+            format!(
+                "https://raw.githubusercontent.com/{o}/{o}/main/{p}/profile.svg",
+                o = owner,
+                p = if rel_ok { rel } else { "assets" }
+            )
+        });
+        let section = prof.markdown(&image_url);
+
+        if let Some(readme) = inject_readme.as_deref() {
+            let existing = match std::fs::read_to_string(readme) {
+                Ok(t) => t,
+                Err(e) => {
+                    eprintln!("error: cannot read {}: {}", readme, e);
+                    std::process::exit(1);
+                }
+            };
+            let merged = git_analyze_mcp::profile::inject_section(&existing, &section);
+            if merged == existing {
+                println!("{} is already up to date", readme);
+            } else if let Err(e) = std::fs::write(readme, merged) {
+                eprintln!("error: cannot write {}: {}", readme, e);
+                std::process::exit(1);
+            } else {
+                println!("updated {}", readme);
+            }
+        } else {
+            let md_path = std::path::Path::new(&out).join("profile.md");
+            if let Err(e) = std::fs::write(&md_path, &section) {
+                eprintln!("error: cannot write {}: {}", md_path.display(), e);
+                std::process::exit(1);
+            }
+            println!("wrote {}", md_path.display());
         }
         return;
     }

@@ -23,6 +23,6 @@
 <rect width="960" height="460" class="bg"/>
 <rect width="960" height="96" class="bar"/>
 <text x="40" y="40" class="h1">MonthZifang/Quelmara <tspan class="meta" font-size="12">/ 活跃度 Activity</tspan></text>
-<text x="40" y="68" class="meta">提交总数 772 · 分支 master · 更新 2026-12-12 · git-analyze-mcp</text>
+<text x="40" y="68" class="meta">提交总数 774 · 分支 master · 更新 2026-12-12 · git-analyze-mcp</text>
 <text x="40" y="118" class="h2">提交活跃度 (Activity) · 按月统计</text><line x1="40" y1="400" x2="900" y2="400" class="panel"/><rect x="50" y="180" width="770" height="220" rx="4" class="blue" opacity="0.85"/><text x="435" y="174" class="num" text-anchor="middle">10</text><text x="435" y="418" class="meta" text-anchor="middle">2026-12</text>
 </svg>

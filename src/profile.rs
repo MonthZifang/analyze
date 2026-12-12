@@ -184,15 +184,20 @@ impl Profile {
                 self.owner, svg_url
             ));
         }
-        out.push_str("## 📦 项目索引 · Projects\n\n");
+        // Minimal by design: the card carries the numbers, one line summarises,
+        // and the full index stays available behind a collapsed <details>.
         out.push_str(&format!(
-            "> 共 **{}** 个仓库（原创 {} · 派生 {}）· 累计 **{}** stars · 主力语言 {} · 近 30 天有更新 **{}** 个仓库\n\n",
+            "> **{}** 个仓库（原创 {} · 派生 {}）· **{}** stars · {} · 近 30 天活跃 **{}**\n\n",
             self.repos.len(),
             originals.len(),
             forks.len(),
             stars,
             if top_langs.is_empty() { "—".to_string() } else { top_langs.join(" / ") },
             active30
+        ));
+        out.push_str(&format!(
+            "<details>\n<summary>📦 展开全部 {} 个项目</summary>\n\n",
+            self.repos.len()
         ));
 
         // Highlights
@@ -287,6 +292,7 @@ impl Profile {
             ));
         }
         out.push('\n');
+        out.push_str("</details>\n");
         out.push_str("<!-- profile:auto-end -->\n");
         out
     }
@@ -390,47 +396,8 @@ impl Profile {
         }
         y += 34;
 
-        // Top projects
-        body.push_str(&format!(
-            r##"<text x="40" y="{}" fill="#58a6ff" font-size="15" font-weight="bold" font-family="-apple-system,Noto Sans SC,sans-serif">精选项目</text>"##,
-            y
-        ));
-        y += 18;
-        for r in self.highlights(5) {
-            let row_h = 40;
-            body.push_str(&format!(
-                r##"<rect x="40" y="{}" width="880" height="{}" rx="8" fill="#161b22" stroke="#30363d"/>"##,
-                y, row_h - 8
-            ));
-            body.push_str(&format!(
-                r##"<text x="56" y="{}" fill="#e6edf3" font-size="13" font-weight="bold" font-family="-apple-system,Noto Sans SC,sans-serif">{}</text>"##,
-                y + 22,
-                xml_escape(&shorten(&r.name, 28))
-            ));
-            body.push_str(&format!(
-                r##"<text x="300" y="{}" fill="#8b949e" font-size="12" font-family="-apple-system,Noto Sans SC,sans-serif">{}</text>"##,
-                y + 22,
-                xml_escape(&shorten(&r.description, 46))
-            ));
-            body.push_str(&format!(
-                r##"<circle cx="742" cy="{}" r="5" fill="{}"/>"##,
-                y + 18,
-                lang_color(&r.language)
-            ));
-            body.push_str(&format!(
-                r##"<text x="754" y="{}" fill="#c9d1d9" font-size="12" font-family="-apple-system,Noto Sans SC,sans-serif">{}</text>"##,
-                y + 22,
-                xml_escape(&lang_or_dash(&r.language))
-            ));
-            body.push_str(&format!(
-                r##"<text x="902" y="{}" fill="#e3b341" font-size="12" text-anchor="end" font-family="-apple-system,sans-serif">★ {}</text>"##,
-                y + 22,
-                r.stars
-            ));
-            y += row_h;
-        }
-
-        let height = y + 46;
+        // Keep the card minimal: totals + language composition only.
+        let height = y + 30;
         format!(
             r##"<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{h}" viewBox="0 0 {W} {h}" role="img" aria-label="{owner} 项目总览">
 <rect width="{W}" height="{h}" fill="#0d1117"/>
@@ -851,11 +818,13 @@ mod tests {
         for name in ["alpha", "beta", "gamma", "forked"] {
             assert!(md.contains(name), "missing {}", name);
         }
-        assert!(md.contains("共 **4** 个仓库"));
+        assert!(md.contains("**4** 个仓库"));
         assert!(md.contains("原创 3"));
         assert!(md.contains("派生 1"));
         assert!(md.contains("https://example.com/profile.svg"));
         assert!(md.contains("### 🗂️ 语言分布"));
+        assert!(md.contains("<details>"));
+        assert!(md.contains("展开全部 4 个项目"));
     }
 
     #[test]
@@ -880,7 +849,7 @@ mod tests {
         assert!(svg.trim_end().ends_with("</svg>"));
         assert!(svg.contains("me · 项目总览"));
         assert!(svg.contains("仓库总数"));
-        assert!(svg.contains("精选项目"));
+        assert!(!svg.contains("精选项目"));
         assert!(!svg.contains("NaN"));
         // Every tag opened is closed: crude but catches unescaped `&`.
         assert!(!svg.contains(" & "));

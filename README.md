@@ -231,12 +231,13 @@ git-analyze-mcp --profile MonthZifang --out assets --inject README.md \
   --svg-url https://raw.githubusercontent.com/MonthZifang/MonthZifang/main/assets/profile.svg
 ```
 
-生成的内容包括：
+生成的内容分成两层，主页保持极简：
 
-- **项目索引**：精选项目、全部原创项目、派生项目三张表（名称/简介/语言/Stars/大小/最近更新）
-- **语言分布**：按代码体量排序的占比表
-- **最近更新**：最近的提交活跃仓库列表
-- **统计卡片** `profile.svg`：仓库数/原创数/Stars/语言数/近 30 天活跃 + 语言构成条 + 精选项目
+- **封面卡片** `profile.svg`（默认唯一直接展示的图）：仓库数 / 原创数 / Stars / 语言数 / 近 30 天活跃 + 语言构成条
+- **一行摘要**：`26 个仓库（原创 18 · 派生 8）· 106 stars · 主力语言 …`
+- **折叠索引** `<details>`：展开后才显示精选项目、全部原创项目、派生项目、语言分布、最近更新五张表
+
+> 想要更彻底（只留卡片、连摘要都不要），删掉 `markdown` 里摘要那几行即可；想要卡片带项目列表，把 `svg()` 里的 `// Keep the card minimal` 段恢复。
 
 注入依赖下面两个标记，标记之外的内容保持原样，因此可以反复刷新：
 

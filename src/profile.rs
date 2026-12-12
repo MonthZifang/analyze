@@ -503,8 +503,18 @@ fn curl_get(url: &str, token: Option<&str>) -> Result<String> {
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-/// Fetch every repository of `owner` (paginated, capped at 300).
+/// Fetch every repository of `owner`, excluding the profile repository itself
+/// (`owner/owner`) so that refreshing the page cannot change its own input.
 pub fn collect(owner: &str) -> Result<Profile> {
+    collect_with(owner, false)
+}
+
+/// Fetch every repository of `owner` (paginated, capped at 300).
+///
+/// `include_self` keeps the profile repository (`owner/owner`) in the index;
+/// it is skipped by default because every sync commit would otherwise change
+/// its `pushed_at`, which reorders the page and makes refreshes non-idempotent.
+pub fn collect_with(owner: &str, include_self: bool) -> Result<Profile> {
     if owner.trim().is_empty() {
         return Err(GitError("owner must not be empty".into()));
     }
@@ -538,12 +548,20 @@ pub fn collect(owner: &str) -> Result<Profile> {
             break;
         }
     }
+    if !include_self {
+        repos.retain(|r| !is_profile_repo(owner, &r.name));
+    }
     if repos.is_empty() {
         return Err(GitError(format!("no repositories found for {}", owner)));
     }
     // Stable order: most recently pushed first.
     repos.sort_by(|a, b| b.pushed_at.cmp(&a.pushed_at).then_with(|| a.name.cmp(&b.name)));
     Ok(Profile::from_repos(owner, &now_utc(), repos))
+}
+
+/// True when `name` is the special GitHub profile repository (`owner/owner`).
+pub fn is_profile_repo(owner: &str, name: &str) -> bool {
+    !owner.is_empty() && name.eq_ignore_ascii_case(owner)
 }
 
 fn parse_repo(r: &Json) -> Repo {
@@ -775,6 +793,14 @@ mod tests {
                 repo("forked", "Go", 0, 100, "2026-12-11T00:00:00Z", true),
             ],
         )
+    }
+
+    #[test]
+    fn profile_repo_is_recognised_case_insensitively() {
+        assert!(is_profile_repo("MonthZifang", "monthzifang"));
+        assert!(is_profile_repo("MonthZifang", "MonthZifang"));
+        assert!(!is_profile_repo("MonthZifang", "analyze"));
+        assert!(!is_profile_repo("", ""));
     }
 
     #[test]

@@ -65,6 +65,7 @@ fn main() {
     let mut out_dir: Option<String> = None;
     let mut inject_readme: Option<String> = None;
     let mut svg_url: Option<String> = None;
+    let mut include_self = false;
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
@@ -94,6 +95,7 @@ fn main() {
             "--out" if i + 1 < args.len() => { out_dir = Some(args[i + 1].clone()); i += 2; }
             "--inject" if i + 1 < args.len() => { inject_readme = Some(args[i + 1].clone()); i += 2; }
             "--svg-url" if i + 1 < args.len() => { svg_url = Some(args[i + 1].clone()); i += 2; }
+            "--include-profile-repo" => { include_self = true; i += 1; }
             "--help" | "-h" => { print_help(); return; }
             other => {
                 eprintln!("unknown argument: {}", other);
@@ -125,7 +127,7 @@ fn main() {
             eprintln!("error: cannot create {}: {}", out, e);
             std::process::exit(1);
         }
-        let prof = match git_analyze_mcp::profile::collect(owner) {
+        let prof = match git_analyze_mcp::profile::collect_with(owner, include_self) {
             Ok(p) => p,
             Err(e) => {
                 eprintln!("error: {}", e);

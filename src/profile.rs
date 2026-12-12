@@ -30,6 +30,9 @@ pub struct Repo {
     pub url: String,
     pub topics: Vec<String>,
     pub open_issues: i64,
+    /// Commits authored in this repository (sum of contributor counts; 0 when
+    /// commit counting is skipped or the repository is a fork).
+    pub commits: i64,
 }
 
 /// Repository index for one user, plus the aggregates the page needs.
@@ -55,6 +58,20 @@ impl Profile {
 
     fn total_stars(&self) -> i64 {
         self.repos.iter().map(|r| r.stars).sum()
+    }
+
+    /// Total commits across counted repositories.
+    fn total_commits(&self) -> i64 {
+        self.repos.iter().map(|r| r.commits).sum()
+    }
+
+    /// Repositories ranked by commit count (forks excluded).
+    fn commit_leaderboard(&self, limit: usize) -> Vec<&Repo> {
+        let mut rows: Vec<&Repo> =
+            self.repos.iter().filter(|r| !r.is_fork && r.commits > 0).collect();
+        rows.sort_by(|a, b| b.commits.cmp(&a.commits).then_with(|| a.name.cmp(&b.name)));
+        rows.truncate(limit);
+        rows
     }
 
     fn total_size_kb(&self) -> i64 {
@@ -127,6 +144,7 @@ impl Profile {
                     ("url", Json::str(&r.url)),
                     ("topics", json::string_array(&r.topics)),
                     ("open_issues", Json::num(r.open_issues)),
+                    ("commits", Json::num(r.commits)),
                 ])
             })
             .collect();
@@ -151,6 +169,7 @@ impl Profile {
                 ("originals", Json::num(self.originals().len() as i64)),
                 ("forks", Json::num(self.forks().len() as i64)),
                 ("stars", Json::num(self.total_stars())),
+                ("commits", Json::num(self.total_commits())),
                 ("size_kb", Json::num(self.total_size_kb())),
             ])),
         ])
@@ -187,10 +206,11 @@ impl Profile {
         // Minimal by design: the card carries the numbers, one line summarises,
         // and the full index stays available behind a collapsed <details>.
         out.push_str(&format!(
-            "> **{}** 个仓库（原创 {} · 派生 {}）· **{}** stars · {} · 近 30 天活跃 **{}**\n\n",
+            "> **{}** 个仓库（原创 {} · 派生 {}）· **{}** 次提交 · **{}** stars · {} · 近 30 天活跃 **{}**\n\n",
             self.repos.len(),
             originals.len(),
             forks.len(),
+            self.total_commits(),
             stars,
             if top_langs.is_empty() { "—".to_string() } else { top_langs.join(" / ") },
             active30
@@ -222,17 +242,18 @@ impl Profile {
         if originals.is_empty() {
             out.push_str("_暂无原创仓库。_\n\n");
         } else {
-            out.push_str("| 项目 | 简介 | 语言 | Stars | 大小 | 最近更新 |\n");
-            out.push_str("| --- | --- | --- | ---: | ---: | --- |\n");
+            out.push_str("| 项目 | 简介 | 语言 | 提交 | Stars | 大小 | 最近更新 |\n");
+            out.push_str("| --- | --- | --- | ---: | ---: | ---: | --- |\n");
             let mut rows = originals;
             rows.sort_by(|a, b| b.pushed_at.cmp(&a.pushed_at).then_with(|| a.name.cmp(&b.name)));
             for r in rows {
                 out.push_str(&format!(
-                    "| **[{}]({})** | {} | {} | {} | {} | {} |\n",
+                    "| **[{}]({})** | {} | {} | {} | {} | {} | {} |\n",
                     escape_md(&r.name),
                     r.url,
                     desc_or_dash(&r.description, 44),
                     lang_or_dash(&r.language),
+                    r.commits,
                     r.stars,
                     human_size(r.size_kb),
                     date_only(&r.pushed_at)
@@ -256,6 +277,25 @@ impl Profile {
                     desc_or_dash(&r.description, 40),
                     lang_or_dash(&r.language),
                     date_only(&r.pushed_at)
+                ));
+            }
+            out.push('\n');
+        }
+
+        // Commit leaderboard
+        let board = self.commit_leaderboard(10);
+        if !board.is_empty() {
+            out.push_str("### 🏆 提交次数排行榜\n\n");
+            out.push_str("| 排名 | 项目 | 提交次数 | 语言 |\n");
+            out.push_str("| ---: | --- | ---: | --- |\n");
+            for (i, r) in board.iter().enumerate() {
+                out.push_str(&format!(
+                    "| {} | **[{}]({})** | {} | {} |\n",
+                    i + 1,
+                    escape_md(&r.name),
+                    r.url,
+                    r.commits,
+                    lang_or_dash(&r.language)
                 ));
             }
             out.push('\n');
@@ -297,124 +337,134 @@ impl Profile {
         out
     }
 
-    /// Self-contained SVG hero card: totals, language composition, top projects.
+    /// Self-contained SVG summary card.
+    ///
+    /// Deliberately transparent and header-less: it sits directly on the
+    /// profile page background and shows only the numbers, the language
+    /// composition and a commit-count leaderboard.
     pub fn svg(&self) -> String {
         const W: i32 = 960;
         let originals = self.originals();
-        let forks = self.forks();
         let langs = self.languages();
-        let today = if self.fetched_at.len() >= 10 {
-            self.fetched_at[..10].to_string()
-        } else {
-            String::new()
-        };
-        let active30 = if today.is_empty() { 0 } else { self.active_since(30, &today) };
-        let stars = self.total_stars();
+        let commits = self.total_commits();
+        let board = self.commit_leaderboard(5);
+        const PANEL: &str = "rgba(22,27,34,0.55)";
+        const BORDER: &str = "#30363d";
+        const FG: &str = "#e6edf3";
+        const MUTED: &str = "#8b949e";
+        const ACCENT: &str = "#58a6ff";
 
         let mut body = String::new();
-        let mut y = 132i32;
+        let mut y = 20i32;
 
         // KPI row
         let cards = [
             ("仓库总数", self.repos.len().to_string(), "#58a6ff"),
             ("原创项目", originals.len().to_string(), "#3fb950"),
-            ("Stars", stars.to_string(), "#e3b341"),
+            ("提交次数", commits.to_string(), "#e3b341"),
+            ("Stars", self.total_stars().to_string(), "#f0883e"),
             ("语言", langs.len().to_string(), "#bc8cff"),
-            ("近 30 天活跃", active30.to_string(), "#f0883e"),
         ];
         let cw = 168i32;
         for (i, (label, value, color)) in cards.iter().enumerate() {
             let x = 40 + i as i32 * (cw + 10);
             body.push_str(&format!(
-                r##"<rect x="{}" y="{}" width="{}" height="88" rx="10" fill="#161b22" stroke="#30363d"/>"##,
-                x, y, cw
+                r##"<rect x="{x}" y="{y}" width="{cw}" height="88" rx="10" fill="{PANEL}" stroke="{BORDER}"/>"##,
+                x = x, y = y, cw = cw, PANEL = PANEL, BORDER = BORDER
             ));
             body.push_str(&format!(
-                r##"<text x="{}" y="{}" fill="{}" font-size="30" font-weight="bold" text-anchor="middle" font-family="-apple-system,Segoe UI,sans-serif">{}</text>"##,
-                x + cw / 2, y + 46, color, value
+                r##"<text x="{cx}" y="{ty}" fill="{color}" font-size="30" font-weight="bold" text-anchor="middle" font-family="-apple-system,Segoe UI,sans-serif">{value}</text>"##,
+                cx = x + cw / 2, ty = y + 46, color = color, value = value
             ));
             body.push_str(&format!(
-                r##"<text x="{}" y="{}" fill="#8b949e" font-size="12" text-anchor="middle" font-family="-apple-system,Noto Sans SC,sans-serif">{}</text>"##,
-                x + cw / 2, y + 70, label
+                r##"<text x="{cx}" y="{ty}" fill="{MUTED}" font-size="12" text-anchor="middle" font-family="-apple-system,Noto Sans SC,sans-serif">{label}</text>"##,
+                cx = x + cw / 2, ty = y + 70, MUTED = MUTED, label = label
             ));
         }
         y += 118;
 
-        // Language composition bar
+        // Language composition
         body.push_str(&format!(
-            r##"<text x="40" y="{}" fill="#58a6ff" font-size="15" font-weight="bold" font-family="-apple-system,Noto Sans SC,sans-serif">语言构成</text>"##,
-            y
+            r##"<text x="40" y="{y}" fill="{ACCENT}" font-size="15" font-weight="bold" font-family="-apple-system,Noto Sans SC,sans-serif">语言构成</text>"##,
+            y = y, ACCENT = ACCENT
         ));
         y += 22;
         let total_size: i64 = langs.iter().map(|(_, _, s)| *s).sum::<i64>().max(1);
         let mut cursor = 40.0f64;
         const BAR_W: f64 = 880.0;
-        for (i, (name, _, size)) in langs.iter().take(8).enumerate() {
+        for (name, _, size) in langs.iter().take(8) {
             let w = BAR_W * (*size as f64) / (total_size as f64);
             if w < 1.0 {
                 continue;
             }
             body.push_str(&format!(
-                r##"<rect x="{:.1}" y="{}" width="{:.1}" height="26" fill="{}"/>"##,
-                cursor,
-                y,
-                w,
-                lang_color(name)
+                r##"<rect x="{x:.1}" y="{y}" width="{w:.1}" height="26" fill="{color}"/>"##,
+                x = cursor, y = y, w = w, color = lang_color(name)
             ));
             if w > 70.0 {
                 body.push_str(&format!(
-                    r##"<text x="{:.1}" y="{}" fill="#0d1117" font-size="11" font-weight="bold" text-anchor="middle" font-family="-apple-system,Noto Sans SC,sans-serif">{:.0}%</text>"##,
-                    cursor + w / 2.0,
-                    y + 18,
-                    *size as f64 / total_size as f64 * 100.0
+                    r##"<text x="{x:.1}" y="{ty}" fill="#0d1117" font-size="11" font-weight="bold" text-anchor="middle" font-family="-apple-system,Noto Sans SC,sans-serif">{pct:.0}%</text>"##,
+                    x = cursor + w / 2.0,
+                    ty = y + 18,
+                    pct = *size as f64 / total_size as f64 * 100.0
                 ));
             }
             cursor += w;
-            let _ = i;
         }
         y += 34;
         // Legend
         let mut lx = 40.0f64;
-        for (name, count, size) in langs.iter().take(6) {
+        for (name, count, _) in langs.iter().take(6) {
             if lx > 720.0 {
                 break;
             }
             body.push_str(&format!(
-                r##"<circle cx="{:.0}" cy="{}" r="5" fill="{}"/>"##,
-                lx + 5.0,
-                y + 8,
-                lang_color(name)
+                r##"<circle cx="{cx:.0}" cy="{cy}" r="5" fill="{color}"/>"##,
+                cx = lx + 5.0, cy = y + 8, color = lang_color(name)
             ));
             body.push_str(&format!(
-                r##"<text x="{:.0}" y="{}" fill="#c9d1d9" font-size="12" font-family="-apple-system,Noto Sans SC,sans-serif">{} · {}</text>"##,
-                lx + 16.0,
-                y + 12,
-                xml_escape(name),
-                count
+                r##"<text x="{x:.0}" y="{ty}" fill="#c9d1d9" font-size="12" font-family="-apple-system,Noto Sans SC,sans-serif">{name} · {count}</text>"##,
+                x = lx + 16.0, ty = y + 12, name = xml_escape(name), count = count
             ));
-            lx += 18.0 + measure(name, 12) + 34.0 + (if *size > 0 { 22.0 } else { 0.0 });
+            lx += 18.0 + measure(name, 12) + 34.0 + (if *count > 0 { 20.0 } else { 0.0 });
         }
         y += 34;
 
-        // Keep the card minimal: totals + language composition only.
-        let height = y + 30;
+        // Commit leaderboard
+        body.push_str(&format!(
+            r##"<text x="40" y="{y}" fill="{ACCENT}" font-size="15" font-weight="bold" font-family="-apple-system,Noto Sans SC,sans-serif">提交次数排行榜</text>"##,
+            y = y, ACCENT = ACCENT
+        ));
+        y += 20;
+        let max_commits = board.iter().map(|r| r.commits).max().unwrap_or(1).max(1) as f64;
+        for r in &board {
+            if r.commits <= 0 {
+                continue;
+            }
+            let bar_w = (((r.commits as f64) / max_commits) * 540.0).max(3.0);
+            body.push_str(&format!(
+                r##"<text x="40" y="{ty}" fill="{FG}" font-size="13" font-family="-apple-system,Noto Sans SC,sans-serif">{name}</text>"##,
+                ty = y + 12, FG = FG, name = xml_escape(&shorten(&r.name, 24))
+            ));
+            body.push_str(&format!(
+                r##"<rect x="280" y="{y}" width="{w:.0}" height="16" rx="4" fill="{color}" fill-opacity="0.85"/>"##,
+                y = y, w = bar_w, color = lang_color(&r.language)
+            ));
+            body.push_str(&format!(
+                r##"<text x="{x:.0}" y="{ty}" fill="{MUTED}" font-size="12" font-family="-apple-system,sans-serif">{n}</text>"##,
+                x = 280.0 + bar_w + 10.0, ty = y + 12, MUTED = MUTED, n = r.commits
+            ));
+            y += 28;
+        }
+
+        let height = y + 18;
         format!(
-            r##"<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{h}" viewBox="0 0 {W} {h}" role="img" aria-label="{owner} 项目总览">
-<rect width="{W}" height="{h}" fill="#0d1117"/>
-<rect width="{W}" height="96" fill="#161b22"/>
-<text x="40" y="42" fill="#e6edf3" font-size="22" font-weight="bold" font-family="-apple-system,Segoe UI,Noto Sans SC,sans-serif">{owner} · 项目总览</text>
-<text x="40" y="70" fill="#8b949e" font-size="12" font-family="-apple-system,Noto Sans SC,sans-serif">共 {n} 个仓库 · 原创 {orig} · 派生 {forks} · 累计 {stars} stars · 生成于 {at}</text>
+            r##"<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{h}" viewBox="0 0 {W} {h}" role="img" aria-label="仓库统计">
 {body}
 </svg>
 "##,
             W = W,
             h = height,
-            owner = xml_escape(&self.owner),
-            n = self.repos.len(),
-            orig = originals.len(),
-            forks = forks.len(),
-            stars = stars,
-            at = xml_escape(&date_only(&self.fetched_at)),
             body = body
         )
     }
@@ -521,9 +571,48 @@ pub fn collect_with(owner: &str, include_self: bool) -> Result<Profile> {
     if repos.is_empty() {
         return Err(GitError(format!("no repositories found for {}", owner)));
     }
+    // Commit counts per original repository (one contributors call each). Set
+    // GIT_ANALYZE_PROFILE_COMMITS=0 to skip, e.g. on a tight API budget.
+    let count_commits = std::env::var("GIT_ANALYZE_PROFILE_COMMITS")
+        .map(|v| v != "0")
+        .unwrap_or(true);
+    if count_commits {
+        for r in repos.iter_mut().filter(|r| !r.is_fork) {
+            r.commits = commit_count(owner, &r.name, token.as_deref());
+        }
+    }
+
     // Stable order: most recently pushed first.
     repos.sort_by(|a, b| b.pushed_at.cmp(&a.pushed_at).then_with(|| a.name.cmp(&b.name)));
     Ok(Profile::from_repos(owner, &now_utc(), repos))
+}
+
+/// Total commits of one repository, summed over its contributors.
+///
+/// Uses the contributors endpoint (one request); empty repositories and API
+/// hiccups yield 0 rather than failing the whole page.
+fn commit_count(owner: &str, repo: &str, token: Option<&str>) -> i64 {
+    let url = format!(
+        "https://api.github.com/repos/{}/{}/contributors?per_page=100&an=true",
+        owner, repo
+    );
+    let Ok(text) = curl_get(&url, token) else { return 0 };
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return 0;
+    }
+    let Ok(value) = json::parse(trimmed) else { return 0 };
+    match value.as_array() {
+        Some(arr) => arr
+            .iter()
+            .map(|c| {
+                c.get("contributions")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0) as i64
+            })
+            .sum(),
+        None => 0,
+    }
 }
 
 /// True when `name` is the special GitHub profile repository (`owner/owner`).
@@ -551,6 +640,7 @@ fn parse_repo(r: &Json) -> Repo {
         url: str_of(r.get("html_url")),
         topics,
         open_issues: int_of(r.get("open_issues_count")),
+        commits: 0,
     }
 }
 
@@ -746,16 +836,21 @@ mod tests {
             url: format!("https://github.com/me/{}", name),
             topics: vec![],
             open_issues: 0,
+            commits: 0,
         }
     }
 
     fn sample() -> Profile {
+        let mut alpha = repo("alpha", "Rust", 10, 2000, "2026-12-10T00:00:00Z", false);
+        alpha.commits = 120;
+        let mut beta = repo("beta", "Python", 3, 500, "2026-12-01T00:00:00Z", false);
+        beta.commits = 30;
         Profile::from_repos(
             "me",
             "2026-12-12",
             vec![
-                repo("alpha", "Rust", 10, 2000, "2026-12-10T00:00:00Z", false),
-                repo("beta", "Python", 3, 500, "2026-12-01T00:00:00Z", false),
+                alpha,
+                beta,
                 repo("gamma", "", 0, 100, "2026-06-01T00:00:00Z", false),
                 repo("forked", "Go", 0, 100, "2026-12-11T00:00:00Z", true),
             ],
@@ -778,6 +873,18 @@ mod tests {
         assert_eq!(p.forks().len(), 1);
         assert_eq!(p.total_stars(), 13);
         assert_eq!(p.total_size_kb(), 2700);
+    }
+
+    #[test]
+    fn commit_totals_and_leaderboard() {
+        let p = sample();
+        assert_eq!(p.total_commits(), 150);
+        let board = p.commit_leaderboard(3);
+        assert_eq!(board[0].name, "alpha");
+        assert_eq!(board[0].commits, 120);
+        assert_eq!(board[1].name, "beta");
+        // Forks and zero-commit repositories are excluded from the ranking.
+        assert!(board.iter().all(|r| !r.is_fork && r.commits > 0));
     }
 
     #[test]
@@ -847,8 +954,13 @@ mod tests {
         let svg = sample().svg();
         assert!(svg.starts_with("<svg"));
         assert!(svg.trim_end().ends_with("</svg>"));
-        assert!(svg.contains("me · 项目总览"));
+        // No solid page background: the card blends into the profile theme.
+        assert!(!svg.contains(r#"<rect width="960""#));
+        // The old title/subtitle block is gone; numbers and sections remain.
+        assert!(!svg.contains("项目总览"));
         assert!(svg.contains("仓库总数"));
+        assert!(svg.contains("提交次数"));
+        assert!(svg.contains("提交次数排行榜"));
         assert!(!svg.contains("精选项目"));
         assert!(!svg.contains("NaN"));
         // Every tag opened is closed: crude but catches unescaped `&`.

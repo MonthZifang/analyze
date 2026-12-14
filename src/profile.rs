@@ -46,6 +46,8 @@ pub struct Profile {
     pub issues: i64,
     /// Pull requests reviewed (`reviewed-by:owner type:pr`).
     pub reviews: i64,
+    /// Account followers (`/users/owner`).
+    pub followers: i64,
 }
 
 impl Profile {
@@ -58,32 +60,58 @@ impl Profile {
             pull_requests: 0,
             issues: 0,
             reviews: 0,
+            followers: 0,
         }
     }
 
-    /// Attach the activity counters fetched from GitHub search.
-    pub fn with_activity(mut self, pull_requests: i64, issues: i64, reviews: i64) -> Self {
+    /// Attach the activity counters fetched from GitHub search / profile.
+    pub fn with_activity(
+        mut self,
+        pull_requests: i64,
+        issues: i64,
+        reviews: i64,
+        followers: i64,
+    ) -> Self {
         self.pull_requests = pull_requests;
         self.issues = issues;
         self.reviews = reviews;
+        self.followers = followers;
         self
     }
 
     /// Activity mix as (label, count, percent), ordered like GitHub's card:
     /// commits, code review, issues, pull requests.
-    fn activity_mix(&self) -> [(&'static str, i64, f64); 4] {
-        let commits = self.total_commits();
-        let reviews = self.reviews;
-        let issues = self.issues;
-        let prs = self.pull_requests;
-        let total = (commits + reviews + issues + prs).max(1) as f64;
-        let pct = |v: i64| (v as f64 / total * 1000.0).round() / 10.0;
-        [
-            ("Commits", commits, pct(commits)),
-            ("Code review", reviews, pct(reviews)),
-            ("Issues", issues, pct(issues)),
-            ("Pull requests", prs, pct(prs)),
-        ]
+    fn activity_mix(&self) -> Vec<(&'static str, i64, f64)> {
+        self.activity_metrics(4)
+    }
+
+    /// The first `spokes` activity metrics, each as a share of their sum.
+    ///
+    /// Four spokes reproduce GitHub's card; extra spokes add profile stats so
+    /// the same chart can be drawn with 5–8 corners.
+    fn activity_metrics(&self, spokes: usize) -> Vec<(&'static str, i64, f64)> {
+        let catalog: [(&'static str, i64); 8] = [
+            ("Commits", self.total_commits()),
+            ("Code review", self.reviews),
+            ("Issues", self.issues),
+            ("Pull requests", self.pull_requests),
+            ("Stars", self.total_stars()),
+            ("Repositories", self.repos.len() as i64),
+            ("Followers", self.followers),
+            ("Forks", self.total_forks()),
+        ];
+        let count = spokes.clamp(4, catalog.len());
+        let rows = &catalog[..count];
+        let total = rows.iter().map(|(_, v)| *v).sum::<i64>().max(1) as f64;
+        rows.iter()
+            .map(|(label, value)| {
+                (*label, *value, ((*value as f64) / total * 1000.0).round() / 10.0)
+            })
+            .collect()
+    }
+
+    fn total_forks(&self) -> i64 {
+        self.repos.iter().map(|r| r.forks).sum()
     }
 
     fn originals(&self) -> Vec<&Repo> {
@@ -285,6 +313,22 @@ impl Profile {
                 contribution_url
             ));
         }
+        // Multi-spoke variants of the same cross chart (5–8 corners).
+        let mut wrote_header = false;
+        for spokes in 5..=8 {
+            let url = sibling(&format!("activity-{}.svg", spokes));
+            if url.is_empty() {
+                continue;
+            }
+            if !wrote_header {
+                out.push_str("#### 多轴活动图（5–8 轴）\n\n<div align=\"center\">\n\n");
+                wrote_header = true;
+            }
+            out.push_str(&format!("![活动构成 {} 轴]({})\n\n", spokes, url));
+        }
+        if wrote_header {
+            out.push_str("</div>\n\n");
+        }
 
         // Highlights
         out.push_str("### ⭐ 精选项目\n\n");
@@ -406,56 +450,83 @@ impl Profile {
     /// Cross-axis "activity mix" chart, mirroring GitHub's profile activity
     /// card: commits left, code review up, issues right, pull requests down.
     pub fn activity_svg(&self) -> String {
+        self.activity_axes_svg(4)
+    }
+
+    /// Same chart drawn with `spokes` axes (4–8), evenly spaced clockwise from
+    /// the commits axis. Extra spokes add stars / repos / followers / forks.
+    pub fn activity_axes_svg(&self, spokes: usize) -> String {
         const W: i32 = 760;
-        const H: i32 = 520;
+        const H: i32 = 560;
         const CX: f64 = W as f64 / 2.0;
-        const CY: f64 = H as f64 / 2.0 + 6.0;
+        const CY: f64 = H as f64 / 2.0;
         const AXIS: f64 = 168.0;
+        const LABEL_R: f64 = 208.0;
         const GREEN: &str = "#3fb950";
         const FG: &str = "#c9d1d9";
         const MUTED: &str = "#8b949e";
 
-        let mix = self.activity_mix();
+        let mix = self.activity_metrics(spokes);
+        let n = mix.len();
         let max = mix.iter().map(|(_, c, _)| *c).max().unwrap_or(1).max(1) as f64;
-        // (label, count, pct, direction x, direction y)
-        let dirs: [(f64, f64); 4] = [(-1.0, 0.0), (0.0, -1.0), (1.0, 0.0), (0.0, 1.0)];
+
+        // Unit vector for axis `i`: starts at 180° (left) and advances clockwise
+        // on screen, so 4 spokes land on left / top / right / bottom.
+        let unit = |i: usize| -> (f64, f64) {
+            let theta = (180.0 - i as f64 * 360.0 / n as f64).to_radians();
+            (theta.cos(), -theta.sin())
+        };
 
         let mut body = String::new();
         // Full axes first.
-        for (dx, dy) in dirs {
+        for i in 0..n {
+            let (ux, uy) = unit(i);
             body.push_str(&format!(
                 r##"<line x1="{cx:.1}" y1="{cy:.1}" x2="{x2:.1}" y2="{y2:.1}" stroke="{GREEN}" stroke-width="2" opacity="0.55"/>"##,
                 cx = CX,
                 cy = CY,
-                x2 = CX + dx * AXIS,
-                y2 = CY + dy * AXIS,
+                x2 = CX + ux * AXIS,
+                y2 = CY + uy * AXIS,
                 GREEN = GREEN
             ));
         }
-        // Bright proportional segment + end dot + value label.
+        // Bright proportional segment + end dot + value / label.
         for (i, (label, count, pct)) in mix.iter().enumerate() {
-            let (dx, dy) = dirs[i];
+            let (ux, uy) = unit(i);
             let len = (AXIS * (*count as f64 / max)).max(0.0);
             if len > 2.0 {
                 body.push_str(&format!(
                     r##"<line x1="{cx:.1}" y1="{cy:.1}" x2="{x2:.1}" y2="{y2:.1}" stroke="{GREEN}" stroke-width="5" stroke-linecap="round"/>"##,
                     cx = CX,
                     cy = CY,
-                    x2 = CX + dx * len,
-                    y2 = CY + dy * len,
+                    x2 = CX + ux * len,
+                    y2 = CY + uy * len,
                     GREEN = GREEN
                 ));
             }
             body.push_str(&format!(
                 r##"<circle cx="{x:.1}" cy="{y:.1}" r="5.5" fill="{GREEN}"/>"##,
-                x = CX + dx * len,
-                y = CY + dy * len,
+                x = CX + ux * len,
+                y = CY + uy * len,
                 GREEN = GREEN
             ));
-            // Label block sits just beyond the axis end.
-            let lx = CX + dx * (AXIS + 46.0);
-            let ly = CY + dy * (AXIS + 30.0);
-            // Keep sub-10% values readable (0.4% rather than 0%).
+
+            let lx = CX + ux * LABEL_R;
+            let ly = CY + uy * LABEL_R;
+            let anchor = if ux > 0.35 {
+                "start"
+            } else if ux < -0.35 {
+                "end"
+            } else {
+                "middle"
+            };
+            let (pct_y, name_y) = if uy < -0.3 {
+                (ly, ly + 18.0) // top: percentage above, name below
+            } else if uy > 0.3 {
+                (ly - 2.0, ly + 16.0) // bottom
+            } else {
+                (ly - 8.0, ly + 10.0) // left / right
+            };
             let pct_txt = if *pct >= 10.0 {
                 format!("{:.0}%", pct)
             } else if *pct >= 0.05 {
@@ -463,19 +534,14 @@ impl Profile {
             } else {
                 "0%".to_string()
             };
-            let (name_y, pct_y) = match i {
-                0 | 2 => (ly, ly - 18.0),  // left / right
-                _ => (ly + 14.0, ly - 4.0), // top / bottom
-            };
             body.push_str(&format!(
-                r##"<text x="{x:.0}" y="{y:.0}" fill="{MUTED}" font-size="13" text-anchor="middle" font-family="-apple-system,Noto Sans SC,sans-serif">{pct}</text>"##,
-                x = lx, y = pct_y, MUTED = MUTED, pct = pct_txt
+                r##"<text x="{x:.0}" y="{y:.0}" fill="{MUTED}" font-size="13" text-anchor="{anchor}" font-family="-apple-system,Noto Sans SC,sans-serif">{pct}</text>"##,
+                x = lx, y = pct_y, anchor = anchor, MUTED = MUTED, pct = pct_txt
             ));
             body.push_str(&format!(
-                r##"<text x="{x:.0}" y="{y:.0}" fill="{FG}" font-size="14" text-anchor="middle" font-family="-apple-system,Noto Sans SC,sans-serif">{label}</text>"##,
-                x = lx, y = name_y, FG = FG, label = xml_escape(label)
+                r##"<text x="{x:.0}" y="{y:.0}" fill="{FG}" font-size="14" text-anchor="{anchor}" font-family="-apple-system,Noto Sans SC,sans-serif">{label}</text>"##,
+                x = lx, y = name_y, anchor = anchor, FG = FG, label = xml_escape(label)
             ));
-            let _ = count;
         }
         // Centre dot, drawn last so it stays on top.
         body.push_str(&format!(
@@ -821,9 +887,24 @@ pub fn collect_with(owner: &str, include_self: bool) -> Result<Profile> {
         (0, 0, 0)
     };
 
+    let followers = user_followers(owner, token.as_deref());
+
     // Stable order: most recently pushed first.
     repos.sort_by(|a, b| b.pushed_at.cmp(&a.pushed_at).then_with(|| a.name.cmp(&b.name)));
-    Ok(Profile::from_repos(owner, &now_utc(), repos).with_activity(prs, issues, reviews))
+    Ok(Profile::from_repos(owner, &now_utc(), repos)
+        .with_activity(prs, issues, reviews, followers))
+}
+
+/// Follower count from the user profile endpoint (0 on failure).
+fn user_followers(owner: &str, token: Option<&str>) -> i64 {
+    let url = format!("https://api.github.com/users/{}", owner);
+    let Ok(text) = curl_get(&url, token) else { return 0 };
+    let Ok(value) = json::parse(text.trim()) else { return 0 };
+    value
+        .get("followers")
+        .and_then(|v| v.as_f64())
+        .map(|v| v as i64)
+        .unwrap_or(0)
 }
 
 /// `total_count` of a GitHub search query, 0 when the call fails.
@@ -1142,7 +1223,7 @@ mod tests {
 
     #[test]
     fn activity_mix_percentages() {
-        let p = sample().with_activity(2, 1, 3);
+        let p = sample().with_activity(2, 1, 3, 7);
         let mix = p.activity_mix();
         assert_eq!(mix[0], ("Commits", 150, mix[0].2));
         assert_eq!(mix[1].1, 3); // code review
@@ -1154,8 +1235,45 @@ mod tests {
     }
 
     #[test]
+    fn n_spoke_variants_use_expected_metrics() {
+        let p = sample().with_activity(2, 1, 3, 7);
+        assert_eq!(p.activity_metrics(4).len(), 4);
+        assert_eq!(p.activity_metrics(5)[4].0, "Stars");
+        assert_eq!(p.activity_metrics(6)[5].0, "Repositories");
+        assert_eq!(p.activity_metrics(7)[6].0, "Followers");
+        assert_eq!(p.activity_metrics(8)[7].0, "Forks");
+        // Out-of-range requests are clamped to the available catalog.
+        assert_eq!(p.activity_metrics(3).len(), 4);
+        assert_eq!(p.activity_metrics(20).len(), 8);
+        // Percentages always sum to ~100.
+        for n in 4..=8 {
+            let sum: f64 = p.activity_metrics(n).iter().map(|(_, _, pct)| *pct).sum();
+            assert!((sum - 100.0).abs() < 0.6, "{} spokes sum {}", n, sum);
+        }
+    }
+
+    #[test]
+    fn n_spoke_svgs_render_with_their_labels() {
+        let p = sample().with_activity(2, 1, 3, 7);
+        for (spokes, extra) in [
+            (4usize, "Pull requests"),
+            (5, "Stars"),
+            (6, "Repositories"),
+            (7, "Followers"),
+            (8, "Forks"),
+        ] {
+            let svg = p.activity_axes_svg(spokes);
+            assert!(svg.starts_with("<svg"), "{} spokes", spokes);
+            assert!(svg.trim_end().ends_with("</svg>"), "{} spokes", spokes);
+            assert!(svg.contains("Commits"), "{} spokes", spokes);
+            assert!(svg.contains(extra), "{} spokes missing {}", spokes, extra);
+            assert!(!svg.contains("NaN"), "{} spokes", spokes);
+        }
+    }
+
+    #[test]
     fn activity_and_contribution_cards_render() {
-        let p = sample().with_activity(2, 1, 3);
+        let p = sample().with_activity(2, 1, 3, 7);
         let a = p.activity_svg();
         assert!(a.starts_with("<svg"));
         assert!(a.trim_end().ends_with("</svg>"));

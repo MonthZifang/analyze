@@ -141,11 +141,18 @@ fn main() {
         }
         println!("wrote {}", svg_path.display());
 
-        for (name, content) in [
-            ("activity.svg", prof.activity_svg()),
-            ("contribution.svg", prof.contribution_svg()),
-        ] {
-            let path = std::path::Path::new(&out).join(name);
+        let mut charts: Vec<(String, String)> = vec![
+            ("activity.svg".to_string(), prof.activity_svg()),
+            ("contribution.svg".to_string(), prof.contribution_svg()),
+        ];
+        for spokes in 5..=8 {
+            charts.push((
+                format!("activity-{}.svg", spokes),
+                prof.activity_axes_svg(spokes),
+            ));
+        }
+        for (name, content) in charts {
+            let path = std::path::Path::new(&out).join(&name);
             if let Err(e) = std::fs::write(&path, content) {
                 eprintln!("error: cannot write {}: {}", path.display(), e);
                 std::process::exit(1);

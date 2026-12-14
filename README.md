@@ -231,12 +231,13 @@ git-analyze-mcp --profile MonthZifang --out assets --inject README.md \
   --svg-url https://raw.githubusercontent.com/MonthZifang/MonthZifang/main/assets/profile.svg
 ```
 
-`--profile` 会生成 4 个文件：`profile.svg`（封面）、`activity.svg`（十字轴活动）、`contribution.svg`（活动堆叠条）、`profile.json`（原始数据）。
+`--profile` 会生成 4 + N 个文件：`profile.svg`（封面）、`activity.svg`（4 轴活动）、`activity-5..8.svg`（多轴样式）、`contribution.svg`（活动堆叠条）、`profile.json`（原始数据）。
 
 生成的内容分成两层，主页保持极简：
 
 - **封面卡片** `profile.svg`：**透明背景、无标题**，直接叠在主页背景上；内容为 5 个数字卡（仓库 / 原创 / **提交次数** / Stars / 语言）+ 语言构成条 + **提交次数排行榜**（Top 5 仓库横条图）
 - **活动构成十字轴** `activity.svg`：仿 GitHub 的个人活动卡片，四条轴分别显示 **Commits / Code review / Issues / Pull requests** 的占比与绿轴标记
+- **多轴样式** `activity-5.svg` ~ `activity-8.svg`：同一套样式做成 5/6/7/8 个角，逐轴叠加 Stars / Repositories / Followers / Forks
 - **活动构成柱状** `contribution.svg`：把上述四类活动做成堆叠条 + 计数图例（放在折叠区）
 - **一行摘要**：`26 个仓库（原创 18 · 派生 8）· 3567 次提交 · 106 stars · 主力语言 …`
 - **折叠索引** `<details>`：展开后才显示精选项目、全部原创项目（含提交数）、派生项目、提交次数排行榜、语言分布、最近更新

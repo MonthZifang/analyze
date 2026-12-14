@@ -303,17 +303,15 @@ impl Profile {
                 activity_url
             ));
         }
-        out.push_str(&format!(
-            "<details>\n<summary>📦 展开全部 {} 个项目</summary>\n\n",
-            self.repos.len()
-        ));
+        // Extra chart styles live in their own collapsed block so the project
+        // list below keeps its own (also collapsed) section.
+        let mut variants = String::new();
         if !contribution_url.is_empty() {
-            out.push_str(&format!(
+            variants.push_str(&format!(
                 "<div align=\"center\">\n\n![活动构成柱状]({})\n\n</div>\n\n",
                 contribution_url
             ));
         }
-        // Multi-spoke variants of the same cross chart (5–8 corners).
         let mut wrote_header = false;
         for spokes in 5..=8 {
             let url = sibling(&format!("activity-{}.svg", spokes));
@@ -321,14 +319,24 @@ impl Profile {
                 continue;
             }
             if !wrote_header {
-                out.push_str("#### 多轴活动图（5–8 轴）\n\n<div align=\"center\">\n\n");
+                variants.push_str("#### 多轴活动图（5–8 轴）\n\n<div align=\"center\">\n\n");
                 wrote_header = true;
             }
-            out.push_str(&format!("![活动构成 {} 轴]({})\n\n", spokes, url));
+            variants.push_str(&format!("![活动构成 {} 轴]({})\n\n", spokes, url));
         }
         if wrote_header {
-            out.push_str("</div>\n\n");
+            variants.push_str("</div>\n\n");
         }
+        if !variants.is_empty() {
+            out.push_str("<details>\n<summary>📊 更多图表样式（柱状图 · 5–8 轴）</summary>\n\n");
+            out.push_str(&variants);
+            out.push_str("</details>\n\n");
+        }
+
+        out.push_str(&format!(
+            "<details>\n<summary>📦 展开全部 {} 个项目</summary>\n\n",
+            self.repos.len()
+        ));
 
         // Highlights
         out.push_str("### ⭐ 精选项目\n\n");

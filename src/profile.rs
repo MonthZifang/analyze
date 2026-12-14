@@ -40,12 +40,50 @@ pub struct Profile {
     pub owner: String,
     pub fetched_at: String,
     pub repos: Vec<Repo>,
+    /// Opened pull requests (GitHub search `author:owner type:pr`).
+    pub pull_requests: i64,
+    /// Opened issues (`author:owner type:issue`).
+    pub issues: i64,
+    /// Pull requests reviewed (`reviewed-by:owner type:pr`).
+    pub reviews: i64,
 }
 
 impl Profile {
     /// Build a profile from already-fetched repositories (used by tests too).
     pub fn from_repos(owner: &str, fetched_at: &str, repos: Vec<Repo>) -> Self {
-        Profile { owner: owner.to_string(), fetched_at: fetched_at.to_string(), repos }
+        Profile {
+            owner: owner.to_string(),
+            fetched_at: fetched_at.to_string(),
+            repos,
+            pull_requests: 0,
+            issues: 0,
+            reviews: 0,
+        }
+    }
+
+    /// Attach the activity counters fetched from GitHub search.
+    pub fn with_activity(mut self, pull_requests: i64, issues: i64, reviews: i64) -> Self {
+        self.pull_requests = pull_requests;
+        self.issues = issues;
+        self.reviews = reviews;
+        self
+    }
+
+    /// Activity mix as (label, count, percent), ordered like GitHub's card:
+    /// commits, code review, issues, pull requests.
+    fn activity_mix(&self) -> [(&'static str, i64, f64); 4] {
+        let commits = self.total_commits();
+        let reviews = self.reviews;
+        let issues = self.issues;
+        let prs = self.pull_requests;
+        let total = (commits + reviews + issues + prs).max(1) as f64;
+        let pct = |v: i64| (v as f64 / total * 1000.0).round() / 10.0;
+        [
+            ("Commits", commits, pct(commits)),
+            ("Code review", reviews, pct(reviews)),
+            ("Issues", issues, pct(issues)),
+            ("Pull requests", prs, pct(prs)),
+        ]
     }
 
     fn originals(&self) -> Vec<&Repo> {
@@ -164,6 +202,12 @@ impl Profile {
             ("fetched_at", Json::str(&self.fetched_at)),
             ("repos", Json::Arr(repos)),
             ("languages", Json::Arr(langs)),
+            ("activity", json::object(vec![
+                ("commits", Json::num(self.total_commits())),
+                ("reviews", Json::num(self.reviews)),
+                ("issues", Json::num(self.issues)),
+                ("pull_requests", Json::num(self.pull_requests)),
+            ])),
             ("totals", json::object(vec![
                 ("repos", Json::num(self.repos.len() as i64)),
                 ("originals", Json::num(self.originals().len() as i64)),
@@ -215,10 +259,32 @@ impl Profile {
             if top_langs.is_empty() { "—".to_string() } else { top_langs.join(" / ") },
             active30
         ));
+        // Companion charts share the card's directory and naming scheme.
+        let sibling = |name: &str| -> String {
+            match svg_url.rsplit_once('/') {
+                Some((dir, _)) if !dir.is_empty() => format!("{}/{}", dir, name),
+                _ if svg_url.is_empty() => String::new(),
+                _ => name.to_string(),
+            }
+        };
+        let activity_url = sibling("activity.svg");
+        let contribution_url = sibling("contribution.svg");
+        if !activity_url.is_empty() {
+            out.push_str(&format!(
+                "<div align=\"center\">\n\n![活动构成]({})\n\n</div>\n\n",
+                activity_url
+            ));
+        }
         out.push_str(&format!(
             "<details>\n<summary>📦 展开全部 {} 个项目</summary>\n\n",
             self.repos.len()
         ));
+        if !contribution_url.is_empty() {
+            out.push_str(&format!(
+                "<div align=\"center\">\n\n![活动构成柱状]({})\n\n</div>\n\n",
+                contribution_url
+            ));
+        }
 
         // Highlights
         out.push_str("### ⭐ 精选项目\n\n");
@@ -335,6 +401,164 @@ impl Profile {
         out.push_str("</details>\n");
         out.push_str("<!-- profile:auto-end -->\n");
         out
+    }
+
+    /// Cross-axis "activity mix" chart, mirroring GitHub's profile activity
+    /// card: commits left, code review up, issues right, pull requests down.
+    pub fn activity_svg(&self) -> String {
+        const W: i32 = 760;
+        const H: i32 = 520;
+        const CX: f64 = W as f64 / 2.0;
+        const CY: f64 = H as f64 / 2.0 + 6.0;
+        const AXIS: f64 = 168.0;
+        const GREEN: &str = "#3fb950";
+        const FG: &str = "#c9d1d9";
+        const MUTED: &str = "#8b949e";
+
+        let mix = self.activity_mix();
+        let max = mix.iter().map(|(_, c, _)| *c).max().unwrap_or(1).max(1) as f64;
+        // (label, count, pct, direction x, direction y)
+        let dirs: [(f64, f64); 4] = [(-1.0, 0.0), (0.0, -1.0), (1.0, 0.0), (0.0, 1.0)];
+
+        let mut body = String::new();
+        // Full axes first.
+        for (dx, dy) in dirs {
+            body.push_str(&format!(
+                r##"<line x1="{cx:.1}" y1="{cy:.1}" x2="{x2:.1}" y2="{y2:.1}" stroke="{GREEN}" stroke-width="2" opacity="0.55"/>"##,
+                cx = CX,
+                cy = CY,
+                x2 = CX + dx * AXIS,
+                y2 = CY + dy * AXIS,
+                GREEN = GREEN
+            ));
+        }
+        // Bright proportional segment + end dot + value label.
+        for (i, (label, count, pct)) in mix.iter().enumerate() {
+            let (dx, dy) = dirs[i];
+            let len = (AXIS * (*count as f64 / max)).max(0.0);
+            if len > 2.0 {
+                body.push_str(&format!(
+                    r##"<line x1="{cx:.1}" y1="{cy:.1}" x2="{x2:.1}" y2="{y2:.1}" stroke="{GREEN}" stroke-width="5" stroke-linecap="round"/>"##,
+                    cx = CX,
+                    cy = CY,
+                    x2 = CX + dx * len,
+                    y2 = CY + dy * len,
+                    GREEN = GREEN
+                ));
+            }
+            body.push_str(&format!(
+                r##"<circle cx="{x:.1}" cy="{y:.1}" r="5.5" fill="{GREEN}"/>"##,
+                x = CX + dx * len,
+                y = CY + dy * len,
+                GREEN = GREEN
+            ));
+            // Label block sits just beyond the axis end.
+            let lx = CX + dx * (AXIS + 46.0);
+            let ly = CY + dy * (AXIS + 30.0);
+            // Keep sub-10% values readable (0.4% rather than 0%).
+            let pct_txt = if *pct >= 10.0 {
+                format!("{:.0}%", pct)
+            } else if *pct >= 0.05 {
+                format!("{:.1}%", pct)
+            } else {
+                "0%".to_string()
+            };
+            let (name_y, pct_y) = match i {
+                0 | 2 => (ly, ly - 18.0),  // left / right
+                _ => (ly + 14.0, ly - 4.0), // top / bottom
+            };
+            body.push_str(&format!(
+                r##"<text x="{x:.0}" y="{y:.0}" fill="{MUTED}" font-size="13" text-anchor="middle" font-family="-apple-system,Noto Sans SC,sans-serif">{pct}</text>"##,
+                x = lx, y = pct_y, MUTED = MUTED, pct = pct_txt
+            ));
+            body.push_str(&format!(
+                r##"<text x="{x:.0}" y="{y:.0}" fill="{FG}" font-size="14" text-anchor="middle" font-family="-apple-system,Noto Sans SC,sans-serif">{label}</text>"##,
+                x = lx, y = name_y, FG = FG, label = xml_escape(label)
+            ));
+            let _ = count;
+        }
+        // Centre dot, drawn last so it stays on top.
+        body.push_str(&format!(
+            r##"<circle cx="{cx:.1}" cy="{cy:.1}" r="5" fill="{GREEN}"/>"##,
+            cx = CX, cy = CY, GREEN = GREEN
+        ));
+
+        format!(
+            r##"<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-label="活动构成">
+{body}
+</svg>
+"##,
+            W = W,
+            H = H,
+            body = body
+        )
+    }
+
+    /// Horizontal contribution composition: one stacked bar plus a legend with
+    /// absolute counts, as a companion to [`Profile::activity_svg`].
+    pub fn contribution_svg(&self) -> String {
+        const W: i32 = 760;
+        const BAR_X: f64 = 40.0;
+        const BAR_W: f64 = 680.0;
+        let mix = self.activity_mix();
+        let colors = ["#3fb950", "#bc8cff", "#f0883e", "#58a6ff"];
+
+        let mut body = String::new();
+        let total: i64 = mix.iter().map(|(_, c, _)| *c).sum::<i64>().max(1);
+        let mut cursor = BAR_X;
+        for (i, (label, count, _)) in mix.iter().enumerate() {
+            let w = BAR_W * (*count as f64) / (total as f64);
+            if w < 1.0 {
+                continue;
+            }
+            body.push_str(&format!(
+                r##"<rect x="{x:.1}" y="20" width="{w:.1}" height="30" fill="{color}"><title>{label} · {count}</title></rect>"##,
+                x = cursor,
+                w = w,
+                color = colors[i % colors.len()],
+                label = xml_escape(label),
+                count = count
+            ));
+            if w > 70.0 {
+                body.push_str(&format!(
+                    r##"<text x="{x:.1}" y="40" fill="#0d1117" font-size="12" font-weight="bold" text-anchor="middle" font-family="-apple-system,sans-serif">{pct:.0}%</text>"##,
+                    x = cursor + w / 2.0,
+                    pct = count_f64(*count, total)
+                ));
+            }
+            cursor += w;
+        }
+        // Legend rows: two columns.
+        let y = 82i32;
+        for (i, (label, count, pct)) in mix.iter().enumerate() {
+            let col = (i % 2) as i32;
+            let row = (i / 2) as i32;
+            let x = 40 + col * 350;
+            let ly = y + row * 30;
+            body.push_str(&format!(
+                r##"<circle cx="{cx}" cy="{cy}" r="5" fill="{color}"/>"##,
+                cx = x + 5, cy = ly + 4, color = colors[i % colors.len()]
+            ));
+            body.push_str(&format!(
+                r##"<text x="{x}" y="{ty}" fill="#c9d1d9" font-size="13" font-family="-apple-system,Noto Sans SC,sans-serif">{label}</text>"##,
+                x = x + 18, ty = ly + 9, label = xml_escape(label)
+            ));
+            body.push_str(&format!(
+                r##"<text x="{x}" y="{ty}" fill="#8b949e" font-size="12" font-family="-apple-system,sans-serif">{count} · {pct:.1}%</text>"##,
+                x = x + 150, ty = ly + 9, count = count, pct = pct
+            ));
+        }
+        let height = 82 + ((mix.len() as i32 + 1) / 2) * 30 + 6;
+
+        format!(
+            r##"<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-label="活动构成柱状">
+{body}
+</svg>
+"##,
+            W = W,
+            H = height,
+            body = body
+        )
     }
 
     /// Self-contained SVG summary card.
@@ -582,9 +806,45 @@ pub fn collect_with(owner: &str, include_self: bool) -> Result<Profile> {
         }
     }
 
+    // Activity counters from GitHub search (3 requests). Failures degrade to 0
+    // rather than breaking the page; skip with GIT_ANALYZE_PROFILE_ACTIVITY=0.
+    let want_activity = std::env::var("GIT_ANALYZE_PROFILE_ACTIVITY")
+        .map(|v| v != "0")
+        .unwrap_or(true);
+    let (prs, issues, reviews) = if want_activity {
+        (
+            search_count(&format!("author:{} type:pr", owner), token.as_deref()),
+            search_count(&format!("author:{} type:issue", owner), token.as_deref()),
+            search_count(&format!("reviewed-by:{} type:pr", owner), token.as_deref()),
+        )
+    } else {
+        (0, 0, 0)
+    };
+
     // Stable order: most recently pushed first.
     repos.sort_by(|a, b| b.pushed_at.cmp(&a.pushed_at).then_with(|| a.name.cmp(&b.name)));
-    Ok(Profile::from_repos(owner, &now_utc(), repos))
+    Ok(Profile::from_repos(owner, &now_utc(), repos).with_activity(prs, issues, reviews))
+}
+
+/// `total_count` of a GitHub search query, 0 when the call fails.
+fn search_count(query: &str, token: Option<&str>) -> i64 {
+    let mut url = String::from("https://api.github.com/search/issues?per_page=1&q=");
+    // Percent-encode the spaces and colons the qualifiers rely on.
+    for b in query.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                url.push(b as char)
+            }
+            _ => url.push_str(&format!("%{:02X}", b)),
+        }
+    }
+    let Ok(text) = curl_get(&url, token) else { return 0 };
+    let Ok(value) = json::parse(text.trim()) else { return 0 };
+    value
+        .get("total_count")
+        .and_then(|v| v.as_f64())
+        .map(|v| v as i64)
+        .unwrap_or(0)
 }
 
 /// Total commits of one repository, summed over its contributors.
@@ -726,6 +986,11 @@ fn desc_or_dash(desc: &str, max: usize) -> String {
 
 fn lang_or_dash(lang: &str) -> String {
     if lang.is_empty() { "—".to_string() } else { lang.to_string() }
+}
+
+/// Percentage of `part` in `total`, rounded to one decimal.
+fn count_f64(part: i64, total: i64) -> f64 {
+    if total <= 0 { 0.0 } else { part as f64 / total as f64 * 100.0 }
 }
 
 fn human_size(kb: i64) -> String {
@@ -873,6 +1138,38 @@ mod tests {
         assert_eq!(p.forks().len(), 1);
         assert_eq!(p.total_stars(), 13);
         assert_eq!(p.total_size_kb(), 2700);
+    }
+
+    #[test]
+    fn activity_mix_percentages() {
+        let p = sample().with_activity(2, 1, 3);
+        let mix = p.activity_mix();
+        assert_eq!(mix[0], ("Commits", 150, mix[0].2));
+        assert_eq!(mix[1].1, 3); // code review
+        assert_eq!(mix[2].1, 1); // issues
+        assert_eq!(mix[3].1, 2); // pull requests
+        let sum: f64 = mix.iter().map(|(_, _, p)| *p).sum();
+        assert!((sum - 100.0).abs() < 0.6, "percentages should add up, got {}", sum);
+        assert!(mix[0].2 > 90.0);
+    }
+
+    #[test]
+    fn activity_and_contribution_cards_render() {
+        let p = sample().with_activity(2, 1, 3);
+        let a = p.activity_svg();
+        assert!(a.starts_with("<svg"));
+        assert!(a.trim_end().ends_with("</svg>"));
+        for label in ["Commits", "Code review", "Issues", "Pull requests"] {
+            assert!(a.contains(label), "missing {}", label);
+        }
+        assert!(!a.contains("NaN"));
+
+        let c = p.contribution_svg();
+        assert!(c.starts_with("<svg"));
+        assert!(c.contains("150"));
+        assert!(!c.contains("NaN"));
+        // Contribution sums to the same total as the cross chart.
+        assert!(c.contains("150 · 96.2%"));
     }
 
     #[test]

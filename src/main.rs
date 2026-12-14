@@ -141,6 +141,18 @@ fn main() {
         }
         println!("wrote {}", svg_path.display());
 
+        for (name, content) in [
+            ("activity.svg", prof.activity_svg()),
+            ("contribution.svg", prof.contribution_svg()),
+        ] {
+            let path = std::path::Path::new(&out).join(name);
+            if let Err(e) = std::fs::write(&path, content) {
+                eprintln!("error: cannot write {}: {}", path.display(), e);
+                std::process::exit(1);
+            }
+            println!("wrote {}", path.display());
+        }
+
         let json_path = std::path::Path::new(&out).join("profile.json");
         if let Err(e) = std::fs::write(&json_path, json::to_string(&prof.to_json())) {
             eprintln!("error: cannot write {}: {}", json_path.display(), e);
